@@ -6,6 +6,7 @@
 import type { Attempt } from '@opencanoetiming/c123-contract'
 import type { StoreState } from '../store/store'
 import type { ResultsSortOption } from '../types/ui'
+import { gateStatesOf } from './gateState'
 import { markLabel } from './labels'
 import type { GridCourse, GridRow } from './tabletView'
 
@@ -60,7 +61,7 @@ export function toGridRow(state: StoreState, attempt: Attempt, course: GridCours
     penaltyText: penaltyTextOf(attempt),
     gates: gatesOf(attempt, course),
     disabled: outcome?.kind === 'no-result',
-    gateStates: course.gates.map(() => ({ check: 'plain' as const, openFlag: null, write: null })),
+    gateStates: gateStatesOf(state, attempt, course),
   }
 }
 
