@@ -148,7 +148,41 @@ npm run build
 npm test
 ```
 
-**Against the new server (live path):** in `../c123-server`, `node scripts/dev-env.mjs --recording <id> [--speed N]` starts the recording player and the on-site process on free ports and prints the server's HTTP address; stop it with `node scripts/dev-env.mjs --down`. Run the tablet (`npm run dev`, or `npm run build && npm run preview`) and enter that address in Settings → Server. `?source=fixture&fixture=<id>` plays `tests/fixtures/synthetic/<id>.json` instead of a server; commands send nothing there.
+**Against the new server (live path):** in `../c123-server`, `node scripts/dev-env.mjs --recording <id> [--speed N]` starts the recording player and the on-site process on free ports and prints the server's HTTP address; stop it with `node scripts/dev-env.mjs --down`. Run the tablet (`npm run dev`, or `npm run build && npm run preview`) and enter `<host>:<port>` of that address (without `http://`) in Settings → Server. `?source=fixture&fixture=<id>` plays `tests/fixtures/synthetic/<id>.json` instead of a server; commands send nothing there.
+
+### Real-race check (`npm run check:race`, tier 4, local)
+
+Runs the built tablet against a c123-server dev environment that replays a recording: every grid row of every listed race against the server's REST reads, a correction that goes to the player and comes back (and one that stays pending with the echo off), checks, a section and a flag against `/checks`. Not part of CI (the recordings are not public). The script starts no child process: Vite's `build()` and `preview()` API serve the tablet, Playwright's API drives it; temporary files are under the OS temp directory. It works the same in Git Bash and PowerShell (Windows 11, Node 22).
+
+One-time setup, in this repo:
+
+```bash
+gh auth refresh -s read:packages          # once
+NODE_AUTH_TOKEN=$(gh auth token) npm ci   # PowerShell: $env:NODE_AUTH_TOKEN = (gh auth token); npm ci
+npx playwright install chromium           # once
+```
+
+Run it, with a recording that holds a two-run race (for example `2026-09-19-2026-nkz-19so`). The dev environment fetches the recording itself and needs `c123-protocol-docs` checked out beside `c123-server` (or `--protocol-docs <dir>` / `C123_PROTOCOL_DOCS`):
+
+```bash
+# in ../c123-server (git pull first); the script is defined at speed 20 and refuses another
+node scripts/dev-env.mjs --recording 2026-09-19-2026-nkz-19so --speed 20 --state-dir <new empty dir>
+# the ports are in <same dir>/state.json: server.port and player.controlPort
+# the replay takes about 27 minutes; the script waits for its end and for the state to stop changing
+npm run check:race -- --server http://127.0.0.1:<server.port> --control http://127.0.0.1:<player.controlPort>
+node scripts/dev-env.mjs --down --state-dir <same dir>
+```
+
+Start the dev environment fresh for each run, with a new `--state-dir`: `--down` keeps `.dev-env/data` and the event in it, so a restart on the same state dir is not fresh. A run leaves checks, a flag and two corrections behind, and a second run on the same environment only picks gates it has not touched. Exit code 0 means every part passed; a difference is printed and fails the run. At speed 20 the process's clock runs hours ahead of the browser's, so part 2 sets the page's clock (Playwright `page.clock`) to the process's before it reads the age of a pending correction twice, 12 s apart, and requires it to grow. The player's echo returns within milliseconds, so for the first correction the page receives the frames from its confirmation on 1.5 s late (Playwright's WebSocket routing) to see the pending marker; the server and the player are not touched.
+
+The ten minutes by hand, at speed 1 (`--speed 1`, again with a new `--state-dir`) on the same recording, on a tablet over the LAN or in a browser on the laptop:
+
+```bash
+npm run build
+npm run preview -- --host
+```
+
+The tablet opens `http://<laptop address>:4173` and takes the server's address (`<laptop address>:<server.port>`, without `http://`) in Settings. The on-site process listens on every interface; allow Node on the private network when Windows asks.
 
 **Testing with c123-server (legacy wire):** use the player recipe in `../c123-server/CLAUDE.md` ("Testing with recorded data"), or `./scripts/take-screenshots.sh`, which starts both. Behaviour tests for the migration are tier 3 (TEST-ARCHITECTURE §3.3); `tests/mock-ws-server.ts` is retired then (CLIENT-OBLIGATIONS, rendering clients, "Tests").
 
