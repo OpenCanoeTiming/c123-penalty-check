@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { createApi, type ApiError, type FetchInit, type FetchLike } from './api'
+import { createFakeClock } from '../clock/fakeClock'
+import { REQUEST_TIMEOUT_MS, createApi, type ApiError, type FetchInit, type FetchLike } from './api'
 
 // Synthetic: every body below is written from CONTRACTS §1.4 (the error envelope and its codes) and
 // §7.3 (a write's Idempotency-Key), no recording.
@@ -103,5 +104,25 @@ describe('api: the one place that reads a response (§1.4)', () => {
         },
       },
     ])
+  })
+
+  it('gives up after the request timeout on the Clock with status 0 and aborts the request (#189)', async () => {
+    const clock = createFakeClock(0)
+    const calls: Call[] = []
+    const hung: FetchLike = (url, init) => {
+      calls.push({ url, init })
+      return new Promise(() => {})
+    }
+    let settled: unknown = 'not yet'
+    void createApi(SERVER, hung, clock)
+      .request('POST', '/api/attempts/P/1/penalty', { body: { gate: 1, value: 2 } })
+      .then((r) => (settled = r))
+    clock.advance(REQUEST_TIMEOUT_MS - 1)
+    await Promise.resolve()
+    expect(settled).toBe('not yet')
+    clock.advance(1)
+    for (let i = 0; i < 5; i++) await Promise.resolve()
+    expect(settled).toEqual({ ok: false, error: { status: 0, code: null } })
+    expect(calls[0].init?.signal?.aborted).toBe(true)
   })
 })

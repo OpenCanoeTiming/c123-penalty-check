@@ -7,7 +7,6 @@ function renderSettings(overrides: Partial<SettingsProps> = {}) {
     settings: {
       serverUrl: 'ws://127.0.0.1:27123/ws',
       serverHistory: [],
-      clientId: 'c123-penalty-check',
       theme: 'auto',
       sortBy: 'startOrder',
     },
@@ -97,5 +96,11 @@ describe('Settings', () => {
     fireEvent.change(input, { target: { value: 'not a url!' } })
     expect(input).toHaveAttribute('aria-invalid', 'true')
     expect(screen.getByText('Enter a valid host:port or ws:// URL')).toBeInTheDocument()
+  })
+
+  it('has no Client ID field: the new API has no client channel for the tablet (#194 choice 12)', () => {
+    renderSettings()
+    fireEvent.click(screen.getByRole('tab', { name: 'Server' }))
+    expect(screen.queryByLabelText('Client ID')).not.toBeInTheDocument()
   })
 })
