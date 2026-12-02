@@ -24,9 +24,11 @@ export type TabletWrites = {
   own: readonly string[]
   corrections: readonly Correction[]
   now: number
+  /** The Clock time this tablet first received each write, by writeId. */
+  receivedAt: Readonly<Record<string, number>>
 }
 
-const NO_WRITES: TabletWrites = { own: [], corrections: [], now: 0 }
+const NO_WRITES: TabletWrites = { own: [], corrections: [], now: 0, receivedAt: {} }
 
 /**
  * The course the selected Phase runs on; 'not-configured' when the Phase has no course or its course
@@ -100,7 +102,7 @@ export function selectTabletView(
     selectedRaceId,
     content: content(store, races.length, selectedRaceId, sortBy, writes.corrections),
     progress: progressOfSelected(races, selectedRaceId),
-    writes: writeEntries(store, writes.own, writes.corrections, writes.now),
+    writes: writeEntries(store, writes.own, writes.corrections, writes.now, writes.receivedAt),
     verification: { state: 'available' },
   }
 }
