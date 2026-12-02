@@ -1,8 +1,9 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { createFakeClock } from '../../clock/fakeClock'
+import { ClockProvider } from '../../clock/clockContext'
+import { createFakeClock, type FakeClock } from '../../clock/fakeClock'
 import { loadFixture } from '../../fixture/harness'
 import { playFixture } from '../../fixture/FixtureSource'
 import type { Settings } from '../../hooks/useSettings'
@@ -16,8 +17,12 @@ import { ResultsGrid } from './ResultsGrid'
 // (review of #196, note 4).
 
 HTMLElement.prototype.scrollBy = HTMLElement.prototype.scrollBy || vi.fn()
+// Time is the injected fake Clock, never a global fake-timer patch (CLIENT-OBLIGATIONS L123).
+let gridClock: FakeClock
+beforeEach(() => {
+  gridClock = createFakeClock(Date.parse('2027-04-04T10:30:00.000Z'))
+})
 afterEach(() => {
-  vi.useRealTimers()
   localStorage.clear()
 })
 
@@ -42,19 +47,19 @@ function row(overrides: Partial<GridRow> = {}): GridRow {
 function renderGrid(rows: GridRow[]) {
   const onPenaltySubmit = vi.fn()
   render(
-    <ResultsGrid rows={rows} course={course} activeGateGroup={null} allGateGroups={[]} onPenaltySubmit={onPenaltySubmit} />
+    <ClockProvider clock={gridClock}>
+      <ResultsGrid rows={rows} course={course} activeGateGroup={null} allGateGroups={[]} onPenaltySubmit={onPenaltySubmit} />
+    </ClockProvider>
   )
   return onPenaltySubmit
 }
 
 const press = (key: string) => fireEvent.keyDown(document.activeElement!, { key })
 const focusFirstCell = () => fireEvent.click(screen.getAllByRole('gridcell')[0])
-// A single tap selects once the multi-tap window has passed (real timers, or the fake ones when installed).
-const select = (cell: HTMLElement) => {
+// A single tap selects once the multi-tap window has passed on the injected Clock.
+const select = (cell: HTMLElement, clock: FakeClock = gridClock) => {
   fireEvent.click(cell)
-  act(() => {
-    vi.advanceTimersByTime(500)
-  })
+  act(() => clock.advance(500))
 }
 
 describe('the delivered value and the Course gate numbers', () => {
@@ -66,17 +71,12 @@ describe('the delivered value and the Course gate numbers', () => {
   })
 
   it('labels columns and cells by the Course gate number and submits that number', () => {
-    vi.useFakeTimers()
-    try {
-      const onPenaltySubmit = renderGrid([row()])
-      expect(screen.getAllByRole('columnheader', { name: /^Gate/ }).map((h) => h.textContent)).toEqual(['11', '12', '13', '14'])
-      const cell = screen.getByRole('gridcell', { name: /^Gate 13, Bib 7,/ })
-      select(cell)
-      press('2')
-      expect(onPenaltySubmit).toHaveBeenCalledWith('r1', 13, 2)
-    } finally {
-      vi.useRealTimers()
-    }
+    const onPenaltySubmit = renderGrid([row()])
+    expect(screen.getAllByRole('columnheader', { name: /^Gate/ }).map((h) => h.textContent)).toEqual(['11', '12', '13', '14'])
+    const cell = screen.getByRole('gridcell', { name: /^Gate 13, Bib 7,/ })
+    select(cell)
+    press('2')
+    expect(onPenaltySubmit).toHaveBeenCalledWith('r1', 13, 2)
   })
 })
 
@@ -119,23 +119,16 @@ describe('read-only rows', () => {
   })
 
   it('sends nothing from a multi-tap and offers no penalty in the menu, which names the reason', () => {
-    vi.useFakeTimers()
-    try {
-      const onPenaltySubmit = renderGrid([row({ writable: { writable: false, reason: 'team-boat' } })])
-      const cell = screen.getAllByRole('gridcell')[1]
-      for (let i = 0; i < 3; i++) fireEvent.click(cell)
-      act(() => {
-        vi.advanceTimersByTime(500)
-      })
-      expect(onPenaltySubmit).not.toHaveBeenCalled()
+    const onPenaltySubmit = renderGrid([row({ writable: { writable: false, reason: 'team-boat' } })])
+    const cell = screen.getAllByRole('gridcell')[1]
+    for (let i = 0; i < 3; i++) fireEvent.click(cell)
+    act(() => gridClock.advance(500))
+    expect(onPenaltySubmit).not.toHaveBeenCalled()
 
-      fireEvent.contextMenu(cell)
-      expect(screen.getByText('Touch (2s)').closest('button')).toBeDisabled()
-      expect(screen.getByRole('menu')).toHaveTextContent('team boat: correct in Canoe123')
-      expect(screen.getByText('Verify gate').closest('button')).toBeEnabled()
-    } finally {
-      vi.useRealTimers()
-    }
+    fireEvent.contextMenu(cell)
+    expect(screen.getByText('Touch (2s)').closest('button')).toBeDisabled()
+    expect(screen.getByRole('menu')).toHaveTextContent('team boat: correct in Canoe123')
+    expect(screen.getByText('Verify gate').closest('button')).toBeEnabled()
   })
 
   it('looks different for run-open than for a settled row, and a writable row is plain', () => {
@@ -151,18 +144,13 @@ describe('read-only rows', () => {
   })
 
   it('still sends from a writable row, and Delete and Backspace send nothing', () => {
-    vi.useFakeTimers()
-    try {
-      const onPenaltySubmit = renderGrid([row({ writable: { writable: true } })])
-      focusFirstCell()
-      press('Delete')
-      press('Backspace')
-      expect(onPenaltySubmit).not.toHaveBeenCalled()
-      press('2')
-      expect(onPenaltySubmit).toHaveBeenCalledWith('r1', 11, 2)
-    } finally {
-      vi.useRealTimers()
-    }
+    const onPenaltySubmit = renderGrid([row({ writable: { writable: true } })])
+    focusFirstCell()
+    press('Delete')
+    press('Backspace')
+    expect(onPenaltySubmit).not.toHaveBeenCalled()
+    press('2')
+    expect(onPenaltySubmit).toHaveBeenCalledWith('r1', 11, 2)
   })
 })
 
@@ -191,7 +179,7 @@ describe('write states from a played fixture', () => {
         onTestConnection={() => {}}
       />
     )
-    return { fetch, advance: (ms: number) => act(() => clock.advance(ms)) }
+    return { fetch, clock, advance: (ms: number) => act(() => clock.advance(ms)) }
   }
   const cell = (bib: string, gate: number) => screen.getByRole('gridcell', { name: new RegExp(`^Gate ${gate}, Bib ${bib},`) })
 
@@ -204,10 +192,9 @@ describe('write states from a played fixture', () => {
   })
 
   it('a row in the on-course set after its finish is read-only until the step that removes it', () => {
-    vi.useFakeTimers()
     const m = mount('slalom-k1m-one-run')
     // bib 3 is on course: not finished
-    select(cell('3', 1))
+    select(cell('3', 1), m.clock)
     press('2')
     expect(screen.getByRole('status')).toHaveTextContent('not finished')
 
