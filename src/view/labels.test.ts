@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { formatDay, formatLabel, RUN_LABELS } from './labels'
+import { formatDay, formatLabel, markLabel, RUN_LABELS } from './labels'
 
-// CLIENT-OBLIGATIONS L45 (labels by a client-side lookup), L143, L144 (an unknown format verbatim).
+// CLIENT-OBLIGATIONS L45 (labels by a client-side lookup), L143, L144 (an unknown format verbatim), L68 (marks).
 
 describe('labels', () => {
   it('labels a known format token by the lookup', () => {
@@ -19,5 +19,22 @@ describe('labels', () => {
 
   it('writes the day of a Phase date as day.month.', () => {
     expect(formatDay('2027-04-03')).toBe('3.4.')
+  })
+
+  it('labels every no-result mark by the lookup', () => {
+    expect(['dns', 'dnf', 'dsq', 'dsq-r', 'dqb', 'cap', 'ral', 'other'].map(markLabel)).toEqual([
+      'DNS',
+      'DNF',
+      'DSQ',
+      'DSQ-R',
+      'DQB',
+      'CAP',
+      'RAL',
+      'Other',
+    ])
+  })
+
+  it('shows an unknown mark verbatim', () => {
+    expect(markLabel('xyz')).toBe('xyz')
   })
 })

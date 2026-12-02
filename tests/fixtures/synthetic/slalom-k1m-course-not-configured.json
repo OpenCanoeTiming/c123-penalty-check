@@ -1,0 +1,638 @@
+{
+ "fixtureId": "slalom-k1m-course-not-configured",
+ "source": {
+  "kind": "synthetic",
+  "reason": "Hand-authored from CONTRACTS \u00a72.6 and \u00a72.12 shapes: one slalom race whose course has an empty layout, so Course.gates and every Attempt's gates are unavailable{not-configured} while outcome.penaltySeconds still carries the penalty sum: a placed finisher with 4 s and an athlete on course with 2 s. Evidence for the tablet's grid rows only; it says nothing about how the domain layer derives these values."
+ },
+ "domainLayerVersion": {
+  "contract": "0.2.0"
+ },
+ "asOfSeq": 0,
+ "steps": [
+  {
+   "kind": "hydration",
+   "observedAt": "2027-04-03T10:00:00.000Z",
+   "asOfSeq": 2000,
+   "responses": {
+    "/api/events/current": {
+     "asOfSeq": 2000,
+     "event": {
+      "eventId": "ev1",
+      "name": "Spring Slalom",
+      "details": {
+       "state": "not-yet"
+      }
+     },
+     "classes": [
+      {
+       "classId": "K1M",
+       "eventId": "ev1",
+       "code": "K1M",
+       "name": {
+        "state": "known",
+        "value": "K1 Men",
+        "observedAt": "2027-04-03T10:00:00.000Z",
+        "source": "xml",
+        "confidence": "authoritative",
+        "provisional": false
+       },
+       "discipline": "slalom",
+       "ageCategories": {
+        "state": "known",
+        "value": [],
+        "observedAt": "2027-04-03T10:00:00.000Z",
+        "source": "xml",
+        "confidence": "authoritative",
+        "provisional": false
+       }
+      }
+     ],
+     "courses": [
+      {
+       "courseId": "2",
+       "eventId": "ev1",
+       "layout": {
+        "state": "known",
+        "value": "",
+        "observedAt": "2027-04-03T10:00:00.000Z",
+        "source": "xml",
+        "confidence": "authoritative",
+        "provisional": false
+       },
+       "gates": {
+        "state": "unavailable",
+        "reason": "not-configured"
+       },
+       "slots": {
+        "state": "unavailable",
+        "reason": "not-configured"
+       },
+       "sectorEndsAfterGate": {
+        "state": "not-yet"
+       },
+       "splitsAfterGate": {
+        "state": "not-yet"
+       },
+       "captions": {
+        "state": "not-yet"
+       }
+      }
+     ],
+     "pendingPhaseIds": []
+    },
+    "/api/classes/K1M/phases": {
+     "asOfSeq": 2000,
+     "phases": [
+      {
+       "phaseId": "K1M_BR1_7",
+       "classId": "K1M",
+       "format": "BR1",
+       "kind": "race",
+       "scoringKind": "duration",
+       "pair": null,
+       "heats": false,
+       "stage": "run",
+       "date": "2027-04-03",
+       "courseId": {
+        "state": "known",
+        "value": "2",
+        "observedAt": "2027-04-03T10:00:00.000Z",
+        "source": "xml",
+        "confidence": "authoritative",
+        "provisional": false
+       },
+       "scheduledStart": {
+        "state": "not-yet"
+       },
+       "programmeOrder": {
+        "state": "known",
+        "value": 7,
+        "observedAt": "2027-04-03T10:00:00.000Z",
+        "source": "xml",
+        "confidence": "authoritative",
+        "provisional": false
+       },
+       "title": {
+        "state": "not-yet"
+       },
+       "status": {
+        "state": "known",
+        "value": "running",
+        "observedAt": "2027-04-03T10:00:00.000Z",
+        "source": "tcp",
+        "confidence": "authoritative",
+        "provisional": false
+       }
+      }
+     ]
+    },
+    "/api/classes/K1M/entries": {
+     "asOfSeq": 2000,
+     "entries": [
+      {
+       "entryId": "E1",
+       "classId": "K1M",
+       "displayName": {
+        "state": "known",
+        "value": "NOVAK Jan",
+        "observedAt": "2027-04-03T10:00:00.000Z",
+        "source": "xml",
+        "confidence": "authoritative",
+        "provisional": false
+       },
+       "members": {
+        "state": "known",
+        "value": [
+         {
+          "givenName": "Jan",
+          "familyName": "Novak",
+          "externalId": null
+         }
+        ],
+        "observedAt": "2027-04-03T10:00:00.000Z",
+        "source": "xml",
+        "confidence": "authoritative",
+        "provisional": false
+       },
+       "club": {
+        "state": "known",
+        "value": "Club A",
+        "observedAt": "2027-04-03T10:00:00.000Z",
+        "source": "xml",
+        "confidence": "authoritative",
+        "provisional": false
+       },
+       "nation": {
+        "state": "known",
+        "value": "CZE",
+        "observedAt": "2027-04-03T10:00:00.000Z",
+        "source": "xml",
+        "confidence": "authoritative",
+        "provisional": false
+       },
+       "ageCategoryId": {
+        "state": "unavailable",
+        "reason": "not-applicable"
+       },
+       "eventBib": {
+        "state": "unavailable",
+        "reason": "not-applicable"
+       },
+       "isTeam": {
+        "state": "known",
+        "value": false,
+        "observedAt": "2027-04-03T10:00:00.000Z",
+        "source": "xml",
+        "confidence": "authoritative",
+        "provisional": false
+       }
+      },
+      {
+       "entryId": "E2",
+       "classId": "K1M",
+       "displayName": {
+        "state": "known",
+        "value": "SVOBODA Petr",
+        "observedAt": "2027-04-03T10:00:00.000Z",
+        "source": "xml",
+        "confidence": "authoritative",
+        "provisional": false
+       },
+       "members": {
+        "state": "known",
+        "value": [
+         {
+          "givenName": "Petr",
+          "familyName": "Svoboda",
+          "externalId": null
+         }
+        ],
+        "observedAt": "2027-04-03T10:00:00.000Z",
+        "source": "xml",
+        "confidence": "authoritative",
+        "provisional": false
+       },
+       "club": {
+        "state": "known",
+        "value": "Club A",
+        "observedAt": "2027-04-03T10:00:00.000Z",
+        "source": "xml",
+        "confidence": "authoritative",
+        "provisional": false
+       },
+       "nation": {
+        "state": "known",
+        "value": "CZE",
+        "observedAt": "2027-04-03T10:00:00.000Z",
+        "source": "xml",
+        "confidence": "authoritative",
+        "provisional": false
+       },
+       "ageCategoryId": {
+        "state": "unavailable",
+        "reason": "not-applicable"
+       },
+       "eventBib": {
+        "state": "unavailable",
+        "reason": "not-applicable"
+       },
+       "isTeam": {
+        "state": "known",
+        "value": false,
+        "observedAt": "2027-04-03T10:00:00.000Z",
+        "source": "xml",
+        "confidence": "authoritative",
+        "provisional": false
+       }
+      }
+     ]
+    },
+    "/api/phases/K1M_BR1_7/attempts": {
+     "asOfSeq": 2000,
+     "attempts": [
+      {
+       "attemptId": "K1M_BR1_7:1",
+       "phaseId": "K1M_BR1_7",
+       "bib": "1",
+       "entry": {
+        "state": "known",
+        "value": {
+         "entryId": "E1"
+        },
+        "observedAt": "2027-04-03T10:00:00.000Z",
+        "source": "tcp",
+        "confidence": "authoritative",
+        "provisional": false
+       },
+       "run": {
+        "state": "known",
+        "value": 1,
+        "observedAt": "2027-04-03T10:00:00.000Z",
+        "source": "tcp",
+        "confidence": "authoritative",
+        "provisional": false
+       },
+       "startOrder": {
+        "state": "known",
+        "value": 1,
+        "observedAt": "2027-04-03T10:00:00.000Z",
+        "source": "xml",
+        "confidence": "authoritative",
+        "provisional": false
+       },
+       "scheduledStart": {
+        "state": "not-yet"
+       },
+       "heat": {
+        "state": "unavailable",
+        "reason": "not-applicable"
+       },
+       "startLane": {
+        "state": "unavailable",
+        "reason": "not-applicable"
+       },
+       "status": {
+        "state": "known",
+        "value": "finished",
+        "observedAt": "2027-04-03T10:00:00.000Z",
+        "source": "tcp",
+        "confidence": "authoritative",
+        "provisional": false
+       },
+       "outcome": {
+        "state": "known",
+        "value": {
+         "kind": "duration",
+         "runSeconds": 90.0,
+         "penaltySeconds": 4,
+         "totalSeconds": 94.0
+        },
+        "observedAt": "2027-04-03T10:00:00.000Z",
+        "source": "tcp",
+        "confidence": "authoritative",
+        "provisional": false
+       },
+       "gates": {
+        "state": "unavailable",
+        "reason": "not-configured"
+       },
+       "splits": {
+        "state": "unavailable",
+        "reason": "not-applicable"
+       },
+       "faults": {
+        "state": "unavailable",
+        "reason": "not-applicable"
+       },
+       "courseOrder": {
+        "state": "not-yet"
+       },
+       "timeToBeat": {
+        "state": "not-yet"
+       },
+       "placement": {
+        "state": "known",
+        "value": {
+         "rank": 1,
+         "order": 1
+        },
+        "observedAt": "2027-04-03T10:00:00.000Z",
+        "source": "tcp",
+        "confidence": "authoritative",
+        "provisional": false
+       },
+       "pairTotal": {
+        "state": "unavailable",
+        "reason": "not-applicable"
+       },
+       "countingRun": {
+        "state": "unavailable",
+        "reason": "not-applicable"
+       },
+       "underReview": {
+        "state": "known",
+        "value": false,
+        "observedAt": "2027-04-03T10:00:00.000Z",
+        "source": "tcp",
+        "confidence": "authoritative",
+        "provisional": false
+       },
+       "qualified": {
+        "state": "unavailable",
+        "reason": "not-applicable"
+       }
+      },
+      {
+       "attemptId": "K1M_BR1_7:2",
+       "phaseId": "K1M_BR1_7",
+       "bib": "2",
+       "entry": {
+        "state": "known",
+        "value": {
+         "entryId": "E2"
+        },
+        "observedAt": "2027-04-03T10:00:00.000Z",
+        "source": "tcp",
+        "confidence": "authoritative",
+        "provisional": false
+       },
+       "run": {
+        "state": "known",
+        "value": 1,
+        "observedAt": "2027-04-03T10:00:00.000Z",
+        "source": "tcp",
+        "confidence": "authoritative",
+        "provisional": false
+       },
+       "startOrder": {
+        "state": "known",
+        "value": 2,
+        "observedAt": "2027-04-03T10:00:00.000Z",
+        "source": "xml",
+        "confidence": "authoritative",
+        "provisional": false
+       },
+       "scheduledStart": {
+        "state": "not-yet"
+       },
+       "heat": {
+        "state": "unavailable",
+        "reason": "not-applicable"
+       },
+       "startLane": {
+        "state": "unavailable",
+        "reason": "not-applicable"
+       },
+       "status": {
+        "state": "known",
+        "value": "on-course",
+        "observedAt": "2027-04-03T10:00:00.000Z",
+        "source": "tcp",
+        "confidence": "authoritative",
+        "provisional": false
+       },
+       "outcome": {
+        "state": "known",
+        "value": {
+         "kind": "running",
+         "elapsedSeconds": 30.0,
+         "penaltySeconds": 2
+        },
+        "observedAt": "2027-04-03T10:00:00.000Z",
+        "source": "tcp",
+        "confidence": "authoritative",
+        "provisional": false
+       },
+       "gates": {
+        "state": "unavailable",
+        "reason": "not-configured"
+       },
+       "splits": {
+        "state": "unavailable",
+        "reason": "not-applicable"
+       },
+       "faults": {
+        "state": "unavailable",
+        "reason": "not-applicable"
+       },
+       "courseOrder": {
+        "state": "known",
+        "value": 1,
+        "observedAt": "2027-04-03T10:00:00.000Z",
+        "source": "tcp",
+        "confidence": "authoritative",
+        "provisional": false
+       },
+       "timeToBeat": {
+        "state": "not-yet"
+       },
+       "placement": {
+        "state": "not-yet"
+       },
+       "pairTotal": {
+        "state": "unavailable",
+        "reason": "not-applicable"
+       },
+       "countingRun": {
+        "state": "unavailable",
+        "reason": "not-applicable"
+       },
+       "underReview": {
+        "state": "known",
+        "value": false,
+        "observedAt": "2027-04-03T10:00:00.000Z",
+        "source": "tcp",
+        "confidence": "authoritative",
+        "provisional": false
+       },
+       "qualified": {
+        "state": "unavailable",
+        "reason": "not-applicable"
+       }
+      }
+     ]
+    },
+    "/api/classes/K1M/standings": {
+     "asOfSeq": 2000,
+     "standings": [
+      {
+       "standingKey": "phase:K1M_BR1_7/all",
+       "classId": "K1M",
+       "scope": {
+        "kind": "phase",
+        "phaseId": "K1M_BR1_7"
+       },
+       "ageCategoryId": null,
+       "asOf": "2027-04-03T10:00:00.000Z",
+       "entries": [
+        {
+         "entryId": "E1",
+         "bib": "1",
+         "rank": 1,
+         "order": 1,
+         "result": {
+          "kind": "duration",
+          "runSeconds": 90.0,
+          "penaltySeconds": 4,
+          "totalSeconds": 94.0
+         },
+         "behindSeconds": null,
+         "provisional": false,
+         "underReview": false
+        },
+        {
+         "entryId": "E2",
+         "bib": "2",
+         "rank": null,
+         "order": null,
+         "result": {
+          "kind": "pending"
+         },
+         "behindSeconds": null,
+         "provisional": false,
+         "underReview": false
+        }
+       ],
+       "anomalies": []
+      }
+     ]
+    },
+    "/api/oncourse": {
+     "asOfSeq": 2000,
+     "attempts": [
+      {
+       "attemptId": "K1M_BR1_7:2",
+       "phaseId": "K1M_BR1_7",
+       "bib": "2",
+       "entry": {
+        "state": "known",
+        "value": {
+         "entryId": "E2"
+        },
+        "observedAt": "2027-04-03T10:00:00.000Z",
+        "source": "tcp",
+        "confidence": "authoritative",
+        "provisional": false
+       },
+       "run": {
+        "state": "known",
+        "value": 1,
+        "observedAt": "2027-04-03T10:00:00.000Z",
+        "source": "tcp",
+        "confidence": "authoritative",
+        "provisional": false
+       },
+       "startOrder": {
+        "state": "known",
+        "value": 2,
+        "observedAt": "2027-04-03T10:00:00.000Z",
+        "source": "xml",
+        "confidence": "authoritative",
+        "provisional": false
+       },
+       "scheduledStart": {
+        "state": "not-yet"
+       },
+       "heat": {
+        "state": "unavailable",
+        "reason": "not-applicable"
+       },
+       "startLane": {
+        "state": "unavailable",
+        "reason": "not-applicable"
+       },
+       "status": {
+        "state": "known",
+        "value": "on-course",
+        "observedAt": "2027-04-03T10:00:00.000Z",
+        "source": "tcp",
+        "confidence": "authoritative",
+        "provisional": false
+       },
+       "outcome": {
+        "state": "known",
+        "value": {
+         "kind": "running",
+         "elapsedSeconds": 30.0,
+         "penaltySeconds": 2
+        },
+        "observedAt": "2027-04-03T10:00:00.000Z",
+        "source": "tcp",
+        "confidence": "authoritative",
+        "provisional": false
+       },
+       "gates": {
+        "state": "unavailable",
+        "reason": "not-configured"
+       },
+       "splits": {
+        "state": "unavailable",
+        "reason": "not-applicable"
+       },
+       "faults": {
+        "state": "unavailable",
+        "reason": "not-applicable"
+       },
+       "courseOrder": {
+        "state": "known",
+        "value": 1,
+        "observedAt": "2027-04-03T10:00:00.000Z",
+        "source": "tcp",
+        "confidence": "authoritative",
+        "provisional": false
+       },
+       "timeToBeat": {
+        "state": "not-yet"
+       },
+       "placement": {
+        "state": "not-yet"
+       },
+       "pairTotal": {
+        "state": "unavailable",
+        "reason": "not-applicable"
+       },
+       "countingRun": {
+        "state": "unavailable",
+        "reason": "not-applicable"
+       },
+       "underReview": {
+        "state": "known",
+        "value": false,
+        "observedAt": "2027-04-03T10:00:00.000Z",
+        "source": "tcp",
+        "confidence": "authoritative",
+        "provisional": false
+       },
+       "qualified": {
+        "state": "unavailable",
+        "reason": "not-applicable"
+       }
+      }
+     ],
+     "featuredByUpstream": null,
+     "asOf": "2027-04-03T10:00:00.000Z"
+    }
+   }
+  }
+ ]
+}
