@@ -1,5 +1,14 @@
 import { describe, it, expect, vi } from 'vitest'
-import { bibOfRowKey, toFlagView, toGridCourse, toGridRows, toRaceOptions } from './legacyAdapter'
+import {
+  bibOfRowKey,
+  toFlagView,
+  toGridCourse,
+  toGridRows,
+  toNoGridReason,
+  toRaceOptions,
+  toVerificationView,
+  toWriteViews,
+} from './legacyAdapter'
 import type { C123ResultRow } from '../types/c123server'
 import type { FlagEntry } from '../types/checks'
 import type { ProcessedRace } from '../hooks/useSchedule'
@@ -176,5 +185,54 @@ describe('toRaceOptions', () => {
   it('reports a race the lookup has no results for as not loaded', () => {
     const [option] = toRaceOptions([buildRace()], () => null)
     expect(option.progress).toBe('not-loaded')
+  })
+})
+
+describe('toNoGridReason', () => {
+  const ready = { connection: 'connected', raceCount: 1, raceSelected: true, rowCount: 1, courseKnown: true } as const
+
+  it('gives no reason when everything for the grid is there', () => {
+    expect(toNoGridReason(ready)).toBeNull()
+  })
+
+  it('names the first thing missing, in the order the tablet checked them', () => {
+    expect(toNoGridReason({ ...ready, connection: 'connecting', raceCount: 0 })).toBe('connecting')
+    expect(toNoGridReason({ ...ready, connection: 'disconnected' })).toBe('disconnected')
+    expect(toNoGridReason({ ...ready, connection: 'error' })).toBe('disconnected')
+    expect(toNoGridReason({ ...ready, raceCount: 0, raceSelected: false })).toBe('no-races')
+    expect(toNoGridReason({ ...ready, raceSelected: false, rowCount: 0 })).toBe('select-race')
+    expect(toNoGridReason({ ...ready, rowCount: 0, courseKnown: false })).toBe('no-competitors')
+    expect(toNoGridReason({ ...ready, courseKnown: false })).toBe('loading-course')
+  })
+})
+
+describe('toVerificationView', () => {
+  it('is available whenever the checks are', () => {
+    expect(toVerificationView(true, true, null)).toEqual({ state: 'available' })
+  })
+
+  it('is pending while the checks still load', () => {
+    expect(toVerificationView(false, true, null)).toEqual({ state: 'pending' })
+  })
+
+  it("carries the server's reason, or the default one", () => {
+    expect(toVerificationView(false, false, { message: 'Load an XML file into the server first.' })).toEqual({
+      state: 'unavailable',
+      reason: 'Load an XML file into the server first.',
+    })
+    expect(toVerificationView(false, false, null)).toEqual({
+      state: 'unavailable',
+      reason: 'This server does not support penalty verification.',
+    })
+  })
+})
+
+describe('toWriteViews', () => {
+  it('lists the operations in flight by id', () => {
+    const pending = new Map([
+      ['a', { id: 'a', type: 'scoring' as const, bib: '1', timestamp: 1 }],
+      ['b', { id: 'b', type: 'scoring' as const, bib: '2', timestamp: 2 }],
+    ])
+    expect(toWriteViews(pending)).toEqual([{ id: 'a' }, { id: 'b' }])
   })
 })

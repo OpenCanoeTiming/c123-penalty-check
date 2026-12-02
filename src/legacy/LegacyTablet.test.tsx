@@ -1,5 +1,6 @@
 /**
- * App-level wiring tests (task 11 review, Important-1).
+ * Legacy container wiring tests (task 11 review, Important-1), moved here
+ * from App.test.tsx when App was split into a shell and this container.
  *
  * The logic behind rule 4 and the graceful-disable gate is unit-tested in
  * isolation in src/utils/verification.test.ts - but nothing pinned the
@@ -7,67 +8,67 @@
  * right callbacks with the right arguments. Two real bugs at that level
  * (an off-by-one gate index, and a hard-coded `true` in place of
  * `checks.available`) passed the full suite silently before this file
- * existed. These tests mock only what AppContent itself calls
+ * existed. These tests mock only what the legacy container itself calls
  * (useC123WebSocket, useChecks, useScoring, useSchedule, useGateGroups, and
- * the REST services its effects touch) and capture the real props App.tsx
- * hands to the real ResultsGrid/Header components.
+ * the REST services its effects touch) and capture the real props the
+ * container, through the shell, hands to the real ResultsGrid/Header.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, act, screen, fireEvent } from '@testing-library/react'
-import { AppContent } from './App'
-import type { Settings } from './hooks/useSettings'
-import type { C123ResultsData, C123RaceConfigData } from './types/c123server'
-import type { GridRow, RaceOption } from './view/tabletView'
+import { LegacyTablet } from './LegacyTablet'
+import type { Settings } from '../hooks/useSettings'
+import type { C123ResultsData, C123RaceConfigData } from '../types/c123server'
+import type { GridRow, RaceOption } from '../view/tabletView'
 
-vi.mock('./hooks/useC123WebSocket')
+vi.mock('../hooks/useC123WebSocket')
 // Mocks only the `useChecks` hook itself, not the whole module: `isProgressDone`
 // (also exported from this file) is a pure function CheckProgress.tsx calls
 // directly (via the hooks barrel), and the footer-wiring test below needs the
-// *real* implementation running to prove App.tsx feeds it real data - a bare
-// `vi.mock('./hooks/useChecks')` auto-mocks every export, including this one,
+// *real* implementation running to prove the legacy container feeds it real data - a bare
+// `vi.mock('../hooks/useChecks')` auto-mocks every export, including this one,
 // which would make that test pass unconditionally (isProgressDone -> undefined
 // -> isComplete always false) regardless of what openFlags value actually
 // reaches it.
-vi.mock('./hooks/useChecks', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./hooks/useChecks')>()
+vi.mock('../hooks/useChecks', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../hooks/useChecks')>()
   return { ...actual, useChecks: vi.fn() }
 })
-vi.mock('./hooks/useScoring')
-vi.mock('./hooks/useSchedule')
-vi.mock('./hooks/useGateGroups')
-vi.mock('./services/scheduleApi')
-vi.mock('./services/coursesApi')
-vi.mock('./services/resultsApi')
+vi.mock('../hooks/useScoring')
+vi.mock('../hooks/useSchedule')
+vi.mock('../hooks/useGateGroups')
+vi.mock('../services/scheduleApi')
+vi.mock('../services/coursesApi')
+vi.mock('../services/resultsApi')
 // Partial, not a bare auto-mock: the real useChecks module is loaded above
 // (for isProgressDone) and imports ChecksUnavailableError from here, so that
-// class has to stay real. Only the two functions App.tsx calls directly are
+// class has to stay real. Only the two functions the legacy container calls directly are
 // replaced.
-vi.mock('./services/checksApi', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./services/checksApi')>()
+vi.mock('../services/checksApi', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../services/checksApi')>()
   return { ...actual, createFlag: vi.fn(), resolveFlag: vi.fn() }
 })
 
-import { useC123WebSocket } from './hooks/useC123WebSocket'
-import { useChecks } from './hooks/useChecks'
-import { useScoring } from './hooks/useScoring'
-import { useSchedule } from './hooks/useSchedule'
-import { useGateGroups } from './hooks/useGateGroups'
-import { fetchScheduleEnrichment } from './services/scheduleApi'
-import { fetchCourses } from './services/coursesApi'
-import { fetchRaceResults } from './services/resultsApi'
-import { createFlag, resolveFlag } from './services/checksApi'
-import { ApiRequestError } from './services/http'
+import { useC123WebSocket } from '../hooks/useC123WebSocket'
+import { useChecks } from '../hooks/useChecks'
+import { useScoring } from '../hooks/useScoring'
+import { useSchedule } from '../hooks/useSchedule'
+import { useGateGroups } from '../hooks/useGateGroups'
+import { fetchScheduleEnrichment } from '../services/scheduleApi'
+import { fetchCourses } from '../services/coursesApi'
+import { fetchRaceResults } from '../services/resultsApi'
+import { createFlag, resolveFlag } from '../services/checksApi'
+import { ApiRequestError } from '../services/http'
 
-// Captures the props App.tsx actually passes to ResultsGrid/Header, without
+// Captures the props the legacy container actually passes to ResultsGrid/Header, without
 // rendering their (unrelated, already-tested-elsewhere) internals. Every
 // other component from the barrel (Layout, Settings, EmptyState, ...) stays
 // real - Layout in particular is what puts children in the DOM at all.
 let gridProps: Record<string, unknown> | null = null
 let headerProps: Record<string, unknown> | null = null
 
-vi.mock('./components', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./components')>()
+vi.mock('../components', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../components')>()
   return {
     ...actual,
     ResultsGrid: (props: Record<string, unknown>) => {
@@ -100,7 +101,7 @@ const race = {
 }
 
 // Gates deliberately hold three distinct values, at three distinct indices,
-// so an off-by-one index bug (App.tsx's getLiveGateValue) reads a wrong but
+// so an off-by-one index bug (the legacy container's getLiveGateValue) reads a wrong but
 // still-plausible value instead of failing loudly.
 const raceResults: C123ResultsData = {
   raceId: RACE_ID,
@@ -228,7 +229,7 @@ beforeEach(() => {
   setupChecks()
 })
 
-describe('AppContent verification wiring (task 11 review, Important-1)', () => {
+describe('LegacyTablet verification wiring (task 11 review, Important-1)', () => {
   it('passes verification props to the grid and the race switcher when checks are available', async () => {
     setupChecks({ available: true, getStatus: vi.fn(() => 'verified') })
     // Async act: flushes the schedule/courses REST-fetch effect's mocked
@@ -236,7 +237,7 @@ describe('AppContent verification wiring (task 11 review, Important-1)', () => {
     // before assertions run, so the effect's own setState calls don't land
     // outside act().
     await act(async () => {
-      render(<AppContent settings={testSettings} updateSettings={vi.fn()} />)
+      render(<LegacyTablet settings={testSettings} updateSettings={vi.fn()} />)
     })
 
     expect(gridProps).not.toBeNull()
@@ -259,7 +260,7 @@ describe('AppContent verification wiring (task 11 review, Important-1)', () => {
       getStatus: vi.fn(() => 'verified'),
     })
     await act(async () => {
-      render(<AppContent settings={testSettings} updateSettings={vi.fn()} />)
+      render(<LegacyTablet settings={testSettings} updateSettings={vi.fn()} />)
     })
 
     expect(gridProps).not.toBeNull()
@@ -289,7 +290,7 @@ describe('AppContent verification wiring (task 11 review, Important-1)', () => {
     })
     let view!: ReturnType<typeof render>
     await act(async () => {
-      view = render(<AppContent settings={testSettings} updateSettings={vi.fn()} />)
+      view = render(<LegacyTablet settings={testSettings} updateSettings={vi.fn()} />)
     })
 
     expect(view.getByText('Load an XML file into the server first.')).toBeInTheDocument()
@@ -299,7 +300,7 @@ describe('AppContent verification wiring (task 11 review, Important-1)', () => {
     const toggleGate = vi.fn().mockResolvedValue(true)
     setupChecks({ available: true, toggleGate })
     await act(async () => {
-      render(<AppContent settings={testSettings} updateSettings={vi.fn()} />)
+      render(<LegacyTablet settings={testSettings} updateSettings={vi.fn()} />)
     })
 
     expect(gridProps).not.toBeNull()
@@ -317,7 +318,7 @@ describe('AppContent verification wiring (task 11 review, Important-1)', () => {
     const getStatus = vi.fn(() => 'plain')
     setupChecks({ available: true, getStatus })
     await act(async () => {
-      render(<AppContent settings={testSettings} updateSettings={vi.fn()} />)
+      render(<LegacyTablet settings={testSettings} updateSettings={vi.fn()} />)
     })
 
     // gates '0 2 50': gate 1 -> 0, gate 2 -> 2, gate 3 -> 50
@@ -333,7 +334,7 @@ describe('AppContent verification wiring (task 11 review, Important-1)', () => {
       pendingOperations: new Map(),
     } as never)
     await act(async () => {
-      render(<AppContent settings={testSettings} updateSettings={vi.fn()} />)
+      render(<LegacyTablet settings={testSettings} updateSettings={vi.fn()} />)
     })
 
     const [row] = gridProps!.rows as GridRow[]
@@ -357,7 +358,7 @@ describe('AppContent verification wiring (task 11 review, Important-1)', () => {
       getRaceProgress: vi.fn(() => ({ checked: 3, total: 3, openFlags: 1, done: false })),
     })
     await act(async () => {
-      render(<AppContent settings={testSettings} updateSettings={vi.fn()} />)
+      render(<LegacyTablet settings={testSettings} updateSettings={vi.fn()} />)
     })
 
     expect(headerProps).not.toBeNull()
@@ -383,7 +384,7 @@ describe('AppContent verification wiring (task 11 review, Important-1)', () => {
       isMultiDay: false,
     } as never)
     await act(async () => {
-      render(<AppContent settings={testSettings} updateSettings={vi.fn()} />)
+      render(<LegacyTablet settings={testSettings} updateSettings={vi.fn()} />)
     })
 
     expect(headerProps).not.toBeNull()
@@ -401,7 +402,7 @@ describe('AppContent verification wiring (task 11 review, Important-1)', () => {
     })
     let view!: ReturnType<typeof render>
     await act(async () => {
-      view = render(<AppContent settings={testSettings} updateSettings={vi.fn()} />)
+      view = render(<LegacyTablet settings={testSettings} updateSettings={vi.fn()} />)
     })
 
     // CheckProgress is not mocked in this file (unlike ResultsGrid/Header
@@ -412,7 +413,7 @@ describe('AppContent verification wiring (task 11 review, Important-1)', () => {
   })
 })
 
-describe('AppContent flag submit failure', () => {
+describe('LegacyTablet flag submit failure', () => {
   // The bug this pins: a failed submit used to go to console.error while the
   // dialog closed anyway, which on a tablet is indistinguishable from
   // success - the flag stays put and nothing says why. That is how a
@@ -431,7 +432,7 @@ describe('AppContent flag submit failure', () => {
 
   async function renderAndOpenResolveDialog() {
     await act(async () => {
-      render(<AppContent settings={testSettings} updateSettings={vi.fn()} />)
+      render(<LegacyTablet settings={testSettings} updateSettings={vi.fn()} />)
     })
     await act(async () => {
       ;(gridProps!.onResolveFlag as (flag: typeof openFlag) => void)(openFlag)
