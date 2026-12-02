@@ -1,0 +1,473 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { WsMessage } from '@opencanoetiming/c123-contract'
+import { createFakeClock } from '../clock/fakeClock'
+import { checkKey } from '../store/workflow'
+import type { StoreState } from '../store/store'
+import type { FetchLike } from './api'
+import {
+  LIVENESS_TIMEOUT_MS,
+  RECONNECT_DELAY_MS,
+  browserSocket,
+  startTransport,
+  type OpenSocket,
+  type SocketHandlers,
+  type TransportStatus,
+} from './transport'
+
+// Synthetic: every body and message below is written from CONTRACTS §1.4, §1.6, §7.1 and §7.2, no
+// recording. Bodies carry only the fields the assertions read.
+
+const SERVER = 'http://tablet-host:27123'
+
+type Route = { status: number; body: unknown }
+type Routes = Record<string, Route>
+
+const notFound = (code: string): Route => ({ status: 404, body: { error: { code, message: 'reworded at any time' } } })
+
+function eventRoutes(): Routes {
+  return {
+    '/api/events/current': {
+      status: 200,
+      body: {
+        asOfSeq: 10,
+        event: { eventId: 'E1', name: 'Spring slalom' },
+        classes: [{ classId: 'K1M', name: 'K1 men' }],
+        courses: [],
+        pendingPhaseIds: ['K1M_PENDING'],
+      },
+    },
+    '/api/classes/K1M/phases': { status: 200, body: { asOfSeq: 11, phases: [{ phaseId: 'K1M_BR1_5', classId: 'K1M' }] } },
+    '/api/classes/K1M/entries': { status: 200, body: { asOfSeq: 11, entries: [] } },
+    '/api/classes/K1M/standings': { status: 200, body: { asOfSeq: 11, standings: [] } },
+    '/api/phases/K1M_BR1_5/attempts': {
+      status: 200,
+      body: { asOfSeq: 12, attempts: [{ attemptId: 'K1M_BR1_5:1', phaseId: 'K1M_BR1_5', bib: '1' }] },
+    },
+    '/api/phases/K1M_BR1_5/checks': {
+      status: 200,
+      body: { asOfSeq: 12, checks: [{ attemptId: 'K1M_BR1_5:1', run: 1, gate: 3 }], flags: [] },
+    },
+    '/api/phases/K1M_PENDING/attempts': {
+      status: 200,
+      body: { asOfSeq: 12, attempts: [{ attemptId: 'K1M_PENDING:7', phaseId: 'K1M_PENDING', bib: '7' }] },
+    },
+    '/api/phases/K1M_PENDING/checks': { status: 200, body: { asOfSeq: 12, checks: [], flags: [] } },
+    '/api/oncourse': { status: 200, body: { asOfSeq: 12, attempts: [], featuredByUpstream: null, asOf: null } },
+  }
+}
+
+function autumnRoutes(): Routes {
+  return {
+    '/api/events/current': {
+      status: 200,
+      body: {
+        asOfSeq: 50,
+        event: { eventId: 'E2', name: 'Autumn slalom' },
+        classes: [{ classId: 'C1W', name: 'C1 women' }],
+        courses: [],
+        pendingPhaseIds: [],
+      },
+    },
+    '/api/classes/C1W/phases': { status: 200, body: { asOfSeq: 50, phases: [{ phaseId: 'C1W_BR1_5', classId: 'C1W' }] } },
+    '/api/classes/C1W/entries': { status: 200, body: { asOfSeq: 50, entries: [] } },
+    '/api/classes/C1W/standings': { status: 200, body: { asOfSeq: 50, standings: [] } },
+    '/api/phases/C1W_BR1_5/attempts': {
+      status: 200,
+      body: { asOfSeq: 50, attempts: [{ attemptId: 'C1W_BR1_5:3', phaseId: 'C1W_BR1_5', bib: '3' }] },
+    },
+    '/api/phases/C1W_BR1_5/checks': { status: 200, body: { asOfSeq: 50, checks: [], flags: [] } },
+    '/api/oncourse': { status: 200, body: { asOfSeq: 50, attempts: [], featuredByUpstream: null, asOf: null } },
+  }
+}
+
+const replace = (routes: Routes, next: Routes) => {
+  for (const key of Object.keys(routes)) delete routes[key]
+  Object.assign(routes, next)
+}
+
+type FakeSocket = { url: string; on: SocketHandlers; closed: boolean }
+
+function setup(routes: Routes = eventRoutes()) {
+  const clock = createFakeClock(Date.parse('2026-12-02T10:00:00.000Z'))
+  const log: string[] = []
+  const sockets: FakeSocket[] = []
+  const states: (StoreState | null)[] = []
+  const statuses: TransportStatus[] = []
+
+  const fetch: FetchLike = (url, init) => {
+    const path = url.slice(SERVER.length)
+    log.push(`${init?.method ?? 'GET'} ${path}`)
+    const route = routes[path]
+    if (!route) return Promise.reject(new Error(`unexpected request ${path}`))
+    return Promise.resolve({ status: route.status, json: () => Promise.resolve(structuredClone(route.body)) })
+  }
+  const openSocket: OpenSocket = (url, on) => {
+    log.push(`WS ${url}`)
+    const socket: FakeSocket = { url, on, closed: false }
+    sockets.push(socket)
+    return {
+      close() {
+        socket.closed = true
+      },
+    }
+  }
+
+  const transport = startTransport({
+    serverUrl: SERVER,
+    fetch,
+    openSocket,
+    clock,
+    onState: (s) => states.push(s),
+    onStatus: (s) => statuses.push(s),
+  })
+
+  const socket = () => sockets[sockets.length - 1]
+  const send = (msg: object) => socket().on.message(JSON.stringify(msg))
+  const last = () => states[states.length - 1]
+  const held = () => {
+    const s = last()
+    if (!s) throw new Error('no event held')
+    return s
+  }
+  const status = () => statuses[statuses.length - 1]
+  const reads = (path: string) => log.filter((l) => l === `GET ${path}`).length
+  return { clock, log, sockets, states, statuses, transport, socket, send, last, held, status, reads }
+}
+
+async function settle() {
+  for (let i = 0; i < 50; i++) await Promise.resolve()
+}
+
+const className = (seq: number, name: string, classId = 'K1M') =>
+  ({ seq, type: 'class.updated', classId, fields: { name } }) as unknown as WsMessage
+
+const autumn = (seq: number) =>
+  ({ seq, type: 'event.changed', event: { eventId: 'E2', name: 'Autumn slalom' } }) as unknown as WsMessage
+
+describe('transport: the §1.6 handshake', () => {
+  it('opens /ws first and requests no snapshot before the stream is open', async () => {
+    const t = setup()
+    expect(t.log).toEqual(['WS ws://tablet-host:27123/ws'])
+    await settle()
+    expect(t.log).toHaveLength(1)
+
+    t.socket().on.open()
+    await settle()
+    expect(t.log[1]).toBe('GET /api/events/current')
+  })
+
+  it('hydrates every §7.1 body, pendingPhaseIds and checks included, and no admin read', async () => {
+    const t = setup()
+    t.socket().on.open()
+    await settle()
+
+    const reads = t.log.filter((l) => !l.startsWith('WS ')).map((l) => l.slice(4))
+    expect([...reads].sort()).toEqual(
+      [
+        '/api/events/current',
+        '/api/classes/K1M/phases',
+        '/api/classes/K1M/entries',
+        '/api/classes/K1M/standings',
+        '/api/phases/K1M_BR1_5/attempts',
+        '/api/phases/K1M_BR1_5/checks',
+        '/api/phases/K1M_PENDING/attempts',
+        '/api/phases/K1M_PENDING/checks',
+        '/api/oncourse',
+      ].sort()
+    )
+    expect(t.log.every((l) => !/sources|diagnostics|rebaseline|clientId/.test(l))).toBe(true)
+
+    expect(t.held().event?.eventId).toBe('E1')
+    expect(Object.keys(t.held().attempts).sort()).toEqual(['K1M_BR1_5:1', 'K1M_PENDING:7'])
+    expect(Object.keys(t.held().checks)).toEqual([checkKey('K1M_BR1_5:1', 1, 3)])
+    expect(t.held().asOfSeq).toBe(10)
+    expect(t.status()).toBe('live')
+  })
+
+  it('discards buffered messages at or below the smallest asOfSeq and applies the rest', async () => {
+    const t = setup()
+    t.socket().on.open()
+    // bodies carry asOfSeq 10, 11 and 12: the smallest is 10
+    t.send(className(9, 'nine'))
+    t.send(className(10, 'ten'))
+    t.send(className(11, 'K2 women', 'K2W')) // above 10, below 12: applied again (§1.6 step 4)
+    expect(t.states).toHaveLength(0) // buffered, nothing applied before hydration
+    await settle()
+
+    expect(t.held().classes.K1M.name).toBe('K1 men')
+    expect(t.held().classes.K2W.name).toBe('K2 women')
+  })
+
+  it('applies the buffered messages in seq order, not in arrival order', async () => {
+    const t = setup()
+    t.socket().on.open()
+    t.send(className(14, 'fourteen'))
+    t.send(className(13, 'thirteen'))
+    await settle()
+
+    expect(t.held().classes.K1M.name).toBe('fourteen')
+  })
+
+  it('applies live messages after hydration in order, skipping a seq already applied', async () => {
+    const t = setup()
+    t.socket().on.open()
+    t.send(className(14, 'fourteen'))
+    await settle()
+
+    t.send(className(20, 'live'))
+    expect(t.held().classes.K1M.name).toBe('live')
+    const count = t.states.length
+    t.send(className(14, 'fourteen again'))
+    expect(t.states).toHaveLength(count)
+    expect(t.held().classes.K1M.name).toBe('live')
+  })
+
+  it('skips a Phase removed during the handshake (404 phase-not-found)', async () => {
+    const routes = eventRoutes()
+    routes['/api/phases/K1M_PENDING/attempts'] = notFound('phase-not-found')
+    routes['/api/phases/K1M_PENDING/checks'] = notFound('phase-not-found')
+    const t = setup(routes)
+    t.socket().on.open()
+    await settle()
+
+    expect(Object.keys(t.held().attempts)).toEqual(['K1M_BR1_5:1'])
+    expect(t.status()).toBe('live')
+  })
+
+  it('ignores diagnostics.updated (admin audience only)', async () => {
+    const t = setup()
+    t.socket().on.open()
+    await settle()
+    const count = t.states.length
+
+    t.send({ seq: 21, type: 'diagnostics.updated', diagnostics: [] })
+    expect(t.states).toHaveLength(count)
+  })
+})
+
+describe('transport: no event configured yet', () => {
+  it('treats 404 event-not-found as no event, not as an error', async () => {
+    const t = setup({ '/api/events/current': notFound('event-not-found') })
+    t.socket().on.open()
+    await settle()
+
+    expect(t.states).toEqual([null])
+    expect(t.status()).toBe('live')
+    expect(t.sockets[0].closed).toBe(false)
+    t.clock.advance(RECONNECT_DELAY_MS)
+    expect(t.sockets).toHaveLength(1) // no retry: nothing failed
+  })
+
+  it('branches on the code, never the message: another 404 fails the handshake', async () => {
+    const t = setup({
+      '/api/events/current': { status: 404, body: { error: { code: 'class-not-found', message: 'event-not-found' } } },
+    })
+    t.socket().on.open()
+    await settle()
+
+    expect(t.states).toHaveLength(0)
+    expect(t.statuses).not.toContain('live')
+    expect(t.sockets[0].closed).toBe(true)
+  })
+
+  it('runs the handshake again on event.changed', async () => {
+    const routes: Routes = { '/api/events/current': notFound('event-not-found') }
+    const t = setup(routes)
+    t.socket().on.open()
+    await settle()
+
+    replace(routes, autumnRoutes())
+    t.send(autumn(60))
+    await settle()
+    t.socket().on.open()
+    await settle()
+
+    expect(t.held().event?.eventId).toBe('E2')
+    expect(Object.keys(t.held().attempts)).toEqual(['C1W_BR1_5:3'])
+    expect(t.status()).toBe('live')
+  })
+
+  it('runs the handshake again when event.changed was buffered during it', async () => {
+    const routes: Routes = { '/api/events/current': notFound('event-not-found') }
+    const t = setup(routes)
+    t.socket().on.open()
+    t.send(autumn(60))
+    replace(routes, autumnRoutes())
+    await settle()
+    t.socket().on.open()
+    await settle()
+
+    expect(t.held().event?.eventId).toBe('E2')
+  })
+})
+
+describe('transport: reconnection', () => {
+  it('repeats the whole handshake after the stream closes, keeping nothing of the old state', async () => {
+    const routes = eventRoutes()
+    const t = setup(routes)
+    t.socket().on.open()
+    await settle()
+    t.send(className(20, 'before the drop'))
+    const held = t.held()
+
+    t.socket().on.close()
+    expect(t.status()).toBe('stale')
+    expect(t.last()).toBe(held) // nothing cleared
+    t.clock.advance(RECONNECT_DELAY_MS - 1)
+    expect(t.sockets).toHaveLength(1)
+    t.clock.advance(1)
+    expect(t.sockets).toHaveLength(2)
+    expect(t.reads('/api/events/current')).toBe(1) // not before the new stream opens
+
+    replace(routes, autumnRoutes())
+    t.socket().on.open()
+    t.send(className(55, 'after the drop', 'C1W'))
+    expect(t.last()).toBe(held) // buffered until re-hydrated
+    await settle()
+
+    expect(t.reads('/api/events/current')).toBe(2)
+    expect(t.held().event?.eventId).toBe('E2')
+    expect(Object.keys(t.held().attempts)).toEqual(['C1W_BR1_5:3'])
+    expect(t.held().classes.K1M).toBeUndefined()
+    expect(t.held().classes.C1W.name).toBe('after the drop')
+    expect(t.status()).toBe('live')
+  })
+
+  it('retries a failed handshake after the delay, on the Clock', async () => {
+    const routes = eventRoutes()
+    routes['/api/oncourse'] = { status: 500, body: null }
+    const t = setup(routes)
+    t.socket().on.open()
+    await settle()
+
+    expect(t.status()).toBe('connecting')
+    expect(t.sockets[0].closed).toBe(true)
+    routes['/api/oncourse'] = eventRoutes()['/api/oncourse']
+    t.clock.advance(RECONNECT_DELAY_MS)
+    t.socket().on.open()
+    await settle()
+    expect(t.status()).toBe('live')
+  })
+
+  it('ignores whatever an abandoned stream still delivers', async () => {
+    const t = setup()
+    t.socket().on.open()
+    await settle()
+    const first = t.sockets[0]
+    first.on.close()
+    t.clock.advance(RECONNECT_DELAY_MS)
+    const count = t.states.length
+
+    first.on.message(JSON.stringify(className(40, 'ghost')))
+    first.on.close()
+    expect(t.states).toHaveLength(count)
+    expect(t.sockets).toHaveLength(2)
+  })
+
+  it('rehydrate() repeats the whole handshake on request', async () => {
+    const routes = eventRoutes()
+    const t = setup(routes)
+    t.socket().on.open()
+    await settle()
+
+    replace(routes, autumnRoutes())
+    t.transport.rehydrate()
+    expect(t.sockets[0].closed).toBe(true)
+    expect(t.sockets).toHaveLength(2)
+    t.socket().on.open()
+    await settle()
+
+    expect(t.reads('/api/events/current')).toBe(2)
+    expect(t.held().event?.eventId).toBe('E2')
+  })
+})
+
+describe('transport: liveness (§7.2, two missed 10 s heartbeats)', () => {
+  it('names the 20 s', () => {
+    expect(LIVENESS_TIMEOUT_MS).toBe(20_000)
+  })
+
+  it('marks the connection stale at 20 s of silence and repeats the handshake, clearing nothing', async () => {
+    const t = setup()
+    t.socket().on.open()
+    await settle()
+    const held = t.held()
+    const count = t.states.length
+
+    t.clock.advance(20_000 - 1)
+    expect(t.status()).toBe('live')
+    t.clock.advance(1)
+    expect(t.status()).toBe('stale')
+    expect(t.states).toHaveLength(count)
+    expect(t.last()).toBe(held)
+    expect(t.sockets[0].closed).toBe(true)
+    expect(t.sockets).toHaveLength(2)
+
+    t.socket().on.open()
+    await settle()
+    expect(t.reads('/api/events/current')).toBe(2)
+    expect(t.status()).toBe('live')
+  })
+
+  it('counts the 20 s from the last message received', async () => {
+    const t = setup()
+    t.socket().on.open()
+    await settle()
+
+    t.clock.advance(10_000)
+    t.send({ seq: 15, type: 'sources.updated', sources: {} })
+    t.clock.advance(20_000 - 1)
+    expect(t.status()).toBe('live')
+    t.clock.advance(1)
+    expect(t.status()).toBe('stale')
+  })
+
+  it('stops: no timer, no socket and no state after stop', async () => {
+    const t = setup()
+    t.socket().on.open()
+    await settle()
+    t.transport.stop()
+    expect(t.sockets[0].closed).toBe(true)
+    const count = t.statuses.length
+    t.clock.advance(40_000)
+    expect(t.statuses).toHaveLength(count)
+    expect(t.sockets).toHaveLength(1)
+  })
+})
+
+describe('browserSocket', () => {
+  it('adapts the browser WebSocket to the handlers', () => {
+    const instances: FakeWebSocket[] = []
+    class FakeWebSocket {
+      onopen: (() => void) | null = null
+      onmessage: ((ev: { data: unknown }) => void) | null = null
+      onclose: (() => void) | null = null
+      closed = false
+      constructor(readonly url: string) {
+        instances.push(this)
+      }
+      close() {
+        this.closed = true
+      }
+    }
+    vi.stubGlobal('WebSocket', FakeWebSocket)
+    try {
+      const seen: string[] = []
+      const socket = browserSocket('ws://tablet-host:27123/ws', {
+        open: () => seen.push('open'),
+        message: (d) => seen.push(d),
+        close: () => seen.push('close'),
+      })
+      const ws = instances[0]
+      expect(ws.url).toBe('ws://tablet-host:27123/ws')
+      ws.onopen?.()
+      ws.onmessage?.({ data: '{"seq":1}' })
+      ws.onclose?.()
+      socket.close()
+      expect(seen).toEqual(['open', '{"seq":1}', 'close'])
+      expect(ws.closed).toBe(true)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+})
