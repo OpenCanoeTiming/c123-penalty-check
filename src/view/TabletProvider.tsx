@@ -3,12 +3,15 @@
  */
 import { useGateGroups } from '../hooks/useGateGroups'
 import type { Settings } from '../hooks/useSettings'
+import type { Api } from '../transport/api'
 import { TabletShell, type ShellGateGroups } from '../shell/TabletShell'
 import type { TabletPolicy } from './tabletPolicy'
 import { useTabletView, type StoreSource } from './useTabletView'
 
 export interface TabletProviderProps {
   source: StoreSource
+  /** Where check and flag commands go; without it they send nothing. */
+  api?: Api
   policy?: TabletPolicy
   settings: Settings
   onSettingsChange: (updates: Partial<Settings>) => void
@@ -16,8 +19,8 @@ export interface TabletProviderProps {
   openSettingsOnMount?: boolean
 }
 
-export function TabletProvider({ source, policy, ...shell }: TabletProviderProps) {
-  const { view, actions } = useTabletView(source, policy, shell.settings.sortBy)
+export function TabletProvider({ source, api, policy, ...shell }: TabletProviderProps) {
+  const { view, actions } = useTabletView(source, policy, shell.settings.sortBy, api)
   const groups = useGateGroups({ raceId: view.selectedRaceId })
   const gateGroups: ShellGateGroups = {
     totalGates: view.content.kind === 'grid' ? view.content.course.gates.length : null,

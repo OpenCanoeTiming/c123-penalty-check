@@ -5,10 +5,11 @@
 import type { StoreState } from '../store/store'
 import type { ResultsSortOption } from '../types/ui'
 import { choosePhase } from './phaseChoice'
+import { progressOf } from './progress'
 import { listRaces } from './races'
 import { toGridRows } from './rows'
 import type { TabletPolicy } from './tabletPolicy'
-import type { GridCourse, TabletContent, TabletView } from './tabletView'
+import type { CheckProgressView, GridCourse, RaceOption, TabletContent, TabletView } from './tabletView'
 
 /** What the judge has chosen on this tablet. */
 export type TabletSelection = {
@@ -29,6 +30,19 @@ function courseOf(state: StoreState, phaseId: string): GridCourse | 'not-configu
   return { gates: course.gates.value.map((g) => ({ number: g.number, upstream: g.kind === 'upstream' })) }
 }
 
+const attemptsOf = (state: StoreState, phaseId: string) =>
+  Object.values(state.attempts).filter((a) => a.phaseId === phaseId)
+
+/** A race's check progress; 'not-loaded' while its course is not known. */
+function raceProgress(state: StoreState, phaseId: string, policy: TabletPolicy): RaceOption['progress'] {
+  const course = courseOf(state, phaseId)
+  if (course === null) return 'not-loaded'
+  if (course === 'not-configured') return null
+  return progressOf(state, attemptsOf(state, phaseId), course, policy)
+}
+
+const NO_PROGRESS: CheckProgressView = { checked: 0, total: 0, openFlags: 0 }
+
 function content(
   state: StoreState,
   raceCount: number,
@@ -37,12 +51,17 @@ function content(
 ): TabletContent {
   if (raceCount === 0) return { kind: 'none', reason: 'no-races' }
   if (selected === null) return { kind: 'none', reason: 'select-race' }
-  const attempts = Object.values(state.attempts).filter((a) => a.phaseId === selected)
+  const attempts = attemptsOf(state, selected)
   if (attempts.length === 0) return { kind: 'none', reason: 'no-competitors' }
   const course = courseOf(state, selected)
   if (course === null) return { kind: 'none', reason: 'loading-course' }
   if (course === 'not-configured') return { kind: 'none', reason: 'no-course' }
   return { kind: 'grid', course, rows: toGridRows(state, attempts, course, sortBy) }
+}
+
+function progressOfSelected(races: RaceOption[], selected: string | null): CheckProgressView {
+  const progress = races.find((r) => r.id === selected)?.progress
+  return typeof progress === 'object' && progress !== null ? progress : NO_PROGRESS
 }
 
 /** The TabletView of `store`; a null store is a tablet still connecting. Rows by `sortBy`. */
@@ -52,11 +71,11 @@ export function selectTabletView(
   policy: TabletPolicy,
   sortBy: ResultsSortOption = 'startOrder'
 ): TabletView {
-  const empty = { progress: { checked: 0, total: 0, openFlags: 0 }, writes: [], verification: { state: 'pending' } as const }
+  const empty = { progress: NO_PROGRESS, writes: [], verification: { state: 'pending' } as const }
   if (store === null) {
     return { connection: 'connecting', races: [], selectedRaceId: null, content: { kind: 'none', reason: 'connecting' }, ...empty }
   }
-  const races = listRaces(store, policy)
+  const races = listRaces(store, policy).map((r) => ({ ...r, progress: raceProgress(store, r.id, policy) }))
   const selectedRaceId = choosePhase(
     store,
     selection.judgeChoice,
@@ -67,6 +86,8 @@ export function selectTabletView(
     races,
     selectedRaceId,
     content: content(store, races.length, selectedRaceId, sortBy),
-    ...empty,
+    progress: progressOfSelected(races, selectedRaceId),
+    writes: [],
+    verification: { state: 'available' },
   }
 }
