@@ -284,7 +284,10 @@ export function useTabletView(
         return
       }
       const writeId = entryId.slice('write:'.length)
-      const dismiss = () => setOwn((ids) => ids.filter((id) => id !== writeId))
+      const dismiss = () => {
+        tracker?.forget(writeId)
+        setOwn((ids) => ids.filter((id) => id !== writeId))
+      }
       if (action === 'dismiss') return dismiss()
       if (action !== 'send-again') return
       const state = shownRef.current
@@ -295,7 +298,7 @@ export function useTabletView(
       void corrections.submit(attempt, cell.gate, cell.value) // a new correction, with a new key
       dismiss()
     },
-    [corrections]
+    [corrections, tracker]
   )
 
   const selectRace = useCallback((raceId: string) => {

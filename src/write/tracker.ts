@@ -17,6 +17,8 @@ export type WriteTracker = {
   remember(write: WriteRequest): void
   /** After every handshake: reads each kept write again; drops it once resolved or `write-not-found`. */
   refresh(): Promise<void>
+  /** A write the judge dismissed: no longer kept, so no later handshake reads it again. */
+  forget(writeId: string): void
   ids(): string[]
 }
 
@@ -51,6 +53,7 @@ export function createWriteTracker(o: WriteTrackerOptions): WriteTracker {
         })
       )
     },
+    forget: drop,
     ids: read,
   }
 }
