@@ -4,7 +4,7 @@ import { useSettings } from './hooks/useSettings'
 import { useServerDiscovery } from './hooks/useServerDiscovery'
 import { setApiBaseUrl, wsToHttpUrl } from './services/serverConfig'
 import { saveToCache } from './services/discovery-client'
-import { LegacyTablet } from './legacy/LegacyTablet'
+import { LiveTablet } from './live/LiveTablet'
 
 function App() {
   const { settings, updateSettings } = useSettings()
@@ -46,7 +46,7 @@ function App() {
   }
 
   return (
-    <LegacyTablet
+    <LiveTablet
       settings={settings}
       updateSettings={updateSettings}
       openSettingsOnMount={showSettingsFromDiscovery}

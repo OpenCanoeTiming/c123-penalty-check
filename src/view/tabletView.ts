@@ -94,6 +94,7 @@ export type ConnectionView = 'disconnected' | 'connecting' | 'connected' | 'erro
 /** Why there is no grid to show, in the order these are checked. */
 export type NoGridReason =
   | 'connecting'
+  | 'no-event'
   | 'disconnected'
   | 'no-races'
   | 'select-race'

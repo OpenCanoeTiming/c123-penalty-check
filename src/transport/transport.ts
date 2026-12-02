@@ -116,7 +116,7 @@ async function readSnapshot(api: Api): Promise<Hydration | null> {
 export function startTransport(o: TransportOptions): Transport {
   const base = o.serverUrl.replace(/\/+$/, '')
   const wsUrl = `${base.replace(/^http/, 'ws')}/ws`
-  const api = createApi(base, o.fetch)
+  const api = createApi(base, o.fetch, o.clock)
 
   let generation = 0 // a connection's handlers act only while theirs is current
   let socket: { close(): void } | null = null
