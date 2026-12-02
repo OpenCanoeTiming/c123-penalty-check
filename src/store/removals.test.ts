@@ -77,6 +77,7 @@ describe('attempt.deleted (CONTRACTS §2.6, §7.2, §9.12)', () => {
     expect(h.state.writes['w-0001']).toMatchObject({ status: 'mismatched', target: { bib: '2' } })
     expect(checkAt(h.state, A1, 1, 4)).toMatchObject({ status: 'verified' })
     expect(attemptsOf(h.state, P1)).toEqual([A1, id(P1, '3'), A4, id(P1, '5')])
+    expect(h.state.standings[`phase:${P1}/all`].entries.map((e) => e.entryId)).toEqual(['E4'])
 
     h.next() // the standing that held it, in the same unit
     expect(h.state.standings[`phase:${P1}/all`].entries.map((e) => e.bib)).toEqual(['1'])
@@ -95,6 +96,45 @@ describe('attempt.deleted (CONTRACTS §2.6, §7.2, §9.12)', () => {
     expect(flagsAt(h.state, A2, 1, 4).map((f) => f.flagId)).toEqual(['f-0001'])
     expect(h.state.writes['w-0001']).toMatchObject({ status: 'mismatched' })
     expect(h.state.standings[`phase:${P1}/all`].entries.map((e) => e.bib)).toEqual(['1', '2'])
+  })
+})
+
+describe("attempt.deleted: the Attempt's standing entries (CONTRACTS §7.2)", () => {
+  const NAME = 'slalom-k1m-phase-removed-returns'
+  const PAIR = `pair:${P2}/all`
+  const deleting = (attemptId: string, before: Record<string, unknown>[] = []) =>
+    harness(NAME, (f) => {
+      f.steps = [
+        f.steps[0],
+        ...before,
+        { seq: 1041 + before.length, observedAt: '2026-09-15T10:15:00.000Z', type: 'attempt.deleted', attemptId },
+      ]
+    })
+
+  it("removes its entry from the Standings of its own Phase, a second run's from the pair it feeds", () => {
+    const h = deleting(id(P2, '1'))
+    h.runToEnd()
+    expect(h.state.standings[`phase:${P2}/all`].entries).toEqual([])
+    expect(h.state.standings[PAIR].entries).toEqual([])
+    expect(h.state.standings[`phase:${P1}/all`].entries.map((e) => e.entryId)).toEqual(['E1', 'E2'])
+  })
+
+  it("leaves another Phase's Standings, the pair a first run does not own included", () => {
+    const h = deleting(id(P1, '1'))
+    h.runToEnd()
+    expect(h.state.standings[`phase:${P1}/all`].entries.map((e) => e.entryId)).toEqual(['E2'])
+    expect(h.state.standings[PAIR].entries.map((e) => e.entryId)).toEqual(['E1'])
+    expect(h.state.standings[`phase:${P2}/all`].entries.map((e) => e.entryId)).toEqual(['E1'])
+  })
+
+  it('removes nothing from Standings when its entry is not known', () => {
+    const h = deleting(id(P2, '1'), [
+      { seq: 1041, observedAt: '2026-09-15T10:14:50.000Z', type: 'attempt.updated', attemptId: id(P2, '1'), fields: { entry: { state: 'not-yet' } } },
+    ])
+    h.runToEnd()
+    expect(h.state.attempts[id(P2, '1')]).toBeUndefined()
+    expect(h.state.standings[PAIR].entries.map((e) => e.entryId)).toEqual(['E1'])
+    expect(h.state.standings[`phase:${P2}/all`].entries.map((e) => e.entryId)).toEqual(['E1'])
   })
 })
 
