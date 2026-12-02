@@ -117,9 +117,26 @@ export function useTabletView(
     [api, answer]
   )
 
-  const answerWrite = useCallback((write: WriteRequest) => {
-    setAnsweredWrites((held) => ({ ...held, [write.writeId]: write }))
-  }, [])
+  /** The Clock time each pending write was first received (push, answer or hydration); age counts from it. */
+  const [receivedAt, setReceivedAt] = useState<Record<string, number>>({})
+  const noteReceived = useCallback(
+    (writes: Iterable<WriteRequest>) => {
+      const t = clock.now()
+      const fresh = [...writes].filter((w) => w.status === 'pending').map((w) => w.writeId)
+      setReceivedAt((held) =>
+        fresh.every((id) => id in held) ? held : { ...Object.fromEntries(fresh.map((id) => [id, t])), ...held }
+      )
+    },
+    [clock]
+  )
+
+  const answerWrite = useCallback(
+    (write: WriteRequest) => {
+      noteReceived([write])
+      setAnsweredWrites((held) => ({ ...held, [write.writeId]: write }))
+    },
+    [noteReceived]
+  )
 
   const tracker = useMemo<WriteTracker | null>(
     () => (api ? createWriteTracker({ api, storage, onWrite: answerWrite }) : null),
@@ -158,12 +175,13 @@ export function useTabletView(
         (state) => {
           latest.current = state
           setStore(state)
+          noteReceived(Object.values(state.writes))
           setAnswers((a) => settle(a, state))
           correctionsRef.current?.observe(state)
         },
         () => void trackerRef.current?.refresh()
       ),
-    [source]
+    [source, noteReceived]
   )
 
   // The Clock tick every display-lifetime rule is re-evaluated on (CLIENT-OBLIGATIONS L121).
@@ -191,8 +209,8 @@ export function useTabletView(
   }, [shown, checkWritten])
 
   const view = useMemo(
-    () => selectTabletView(shown, { judgeChoice }, policy, sortBy, { own, corrections: correctionList, now }),
-    [shown, judgeChoice, policy, sortBy, own, correctionList, now]
+    () => selectTabletView(shown, { judgeChoice }, policy, sortBy, { own, corrections: correctionList, now, receivedAt }),
+    [shown, judgeChoice, policy, sortBy, own, correctionList, now, receivedAt]
   )
 
   const check = useCallback(

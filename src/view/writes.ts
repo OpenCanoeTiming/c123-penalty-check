@@ -1,7 +1,8 @@
 /**
  * The life of a correction, by lookup from the WriteRequest (CONTRACTS §2.9, §4, §7.3; #194 choice 4):
  * the entries of the corrections list and the write state of a cell. Nothing here resolves by elapsed
- * time; `now` only ages a pending entry.
+ * time; `now` only ages a pending entry, from the tablet's own receipt of it (§2.6, §2.9), never from
+ * the server's `submittedAt`.
  */
 import type { Attempt, WriteRequest } from '@opencanoetiming/c123-contract'
 import type { StoreState } from '../store/store'
@@ -37,7 +38,7 @@ function mismatchText(state: StoreState, write: WriteRequest): string {
 }
 
 /** The entry of one of this tablet's own writes; null for a confirmed one. */
-function writeEntry(state: StoreState, write: WriteRequest, now: number): WriteView | null {
+function writeEntry(state: StoreState, write: WriteRequest, now: number, receivedAt: number | undefined): WriteView | null {
   if (write.status === 'confirmed') return null
   const requested = cellOf(write.requestedValue)
   const base = {
@@ -48,7 +49,7 @@ function writeEntry(state: StoreState, write: WriteRequest, now: number): WriteV
     value: numberOr(requested?.value),
   }
   if (write.status === 'pending') {
-    const seconds = Math.max(0, Math.floor((now - Date.parse(write.submittedAt)) / 1000))
+    const seconds = Math.max(0, Math.floor((now - (receivedAt ?? now)) / 1000))
     return { ...base, status: 'pending', text: pendingText(seconds), actions: ['send-again', 'dismiss'] }
   }
   if (write.status === 'superseded') return { ...base, status: 'superseded', text: WRITE_TEXTS.superseded, actions: ['dismiss'] }
@@ -76,17 +77,19 @@ function correctionEntry(state: StoreState, c: Correction): WriteView | null {
 
 /**
  * The corrections list: this tablet's own writes named in `own` that the store holds, then the
- * corrections that did not become a write. Only this tablet's own writes are listed.
+ * corrections that did not become a write. Only this tablet's own writes are listed. `receivedAt` is the
+ * Clock time each write was first received, by writeId.
  */
 export function writeEntries(
   state: StoreState,
   own: readonly string[],
   corrections: readonly Correction[],
-  now: number
+  now: number,
+  receivedAt: Readonly<Record<string, number>> = {}
 ): WriteView[] {
   const writes = own.flatMap((id) => {
     const write = state.writes[id]
-    const entry = write ? writeEntry(state, write, now) : null
+    const entry = write ? writeEntry(state, write, now, receivedAt[id]) : null
     return entry ? [entry] : []
   })
   const held = corrections.flatMap((c) => {

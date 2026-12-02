@@ -144,18 +144,37 @@ describe('the value is always the server’s', () => {
 })
 
 describe('pending', () => {
-  it('shows its age from submittedAt, growing on the Clock alone, and no amount of time resolves or removes it', async () => {
+  it('shows its age from its own receipt, growing on the Clock alone, and no amount of time resolves or removes it', async () => {
     const m = mountHook('slalom-k1m-write-stays-pending')
     await submitAccepted(m)
-    m.playTo(2) // submittedAt 10:14:30.000, the clock at 10:14:31.234
-    expect(entry(m.view())).toMatchObject({ status: 'pending', text: 'pending 1 s' })
+    const receivedAt = m.clock.now()
+    expect(entry(m.view())).toMatchObject({ status: 'pending', text: 'pending 0 s' })
+    m.playTo(2) // the push of the same pending write keeps the first receipt time
+    const sinceReceipt = Math.floor((m.clock.now() - receivedAt) / 1000)
+    expect(entry(m.view())).toMatchObject({ status: 'pending', text: `pending ${sinceReceipt} s` })
 
     m.advance(13 * TICK_PERIOD_MS) // no new data
-    expect(entry(m.view()).text).toBe('pending 14 s')
+    expect(entry(m.view()).text).toBe(`pending ${sinceReceipt + 13} s`)
 
     m.advance(HOUR + TICK_PERIOD_MS)
-    expect(entry(m.view())).toMatchObject({ status: 'pending', text: 'pending 3615 s' })
+    expect(entry(m.view())).toMatchObject({ status: 'pending', text: `pending ${sinceReceipt + 13 + 3601} s` })
     expect(writeAt(m.view(), BIB1, 4)).toBe('pending')
+  })
+
+  it.each([
+    ['hours ahead of the Clock', 5 * HOUR],
+    ['hours behind the Clock', -5 * HOUR],
+  ])('a submittedAt %s does not move the age: 0 on receipt, then the Clock alone (CONTRACTS §2.6, §2.9)', async (_, skew) => {
+    const m = mountHook('slalom-k1m-write-stays-pending')
+    const body = acceptedBody(m.fixture)
+    const skewed = { ...body, submittedAt: new Date(m.clock.now() + skew).toISOString() }
+    act(() => m.actions().submitPenalty(BIB1, 4, 2))
+    await m.server.calls.at(-1)!.reply(202, skewed)
+    expect(entry(m.view()).text).toBe('pending 0 s')
+    m.advance(13 * TICK_PERIOD_MS)
+    expect(entry(m.view()).text).toBe('pending 13 s')
+    m.advance(HOUR + TICK_PERIOD_MS)
+    expect(entry(m.view()).text).toBe('pending 3614 s')
   })
 
   it('offers send again, a new correction with a new key, and dismiss, which removes the entry', async () => {
@@ -399,7 +418,7 @@ describe('the list in the shell', () => {
   const openList = () => fireEvent.click(screen.getByRole('button', { name: /corrections/i }))
   const list = () => screen.getByRole('dialog', { name: 'Corrections' })
 
-  it('opens from the footer indicator; a pending entry’s age grows on the Clock alone and it never leaves by itself', async () => {
+  it('opens from the footer indicator; a pending entry’s age, from its receipt, grows on the Clock alone and it never leaves by itself', async () => {
     localStorage.setItem(TRACKED_WRITES_KEY, JSON.stringify(['w-0001']))
     const s = mountShell('slalom-k1m-write-stays-pending')
     s.playTo(2)
@@ -407,11 +426,11 @@ describe('the list in the shell', () => {
     await s.server.calls[0].reply(200, acceptedBody(s.fixture))
     expect(screen.getByTitle('1 pending write')).toHaveTextContent('1')
     openList()
-    expect(within(list()).getByText('pending 1 s')).toBeInTheDocument()
+    expect(within(list()).getByText('pending 0 s')).toBeInTheDocument()
     s.advance(13 * TICK_PERIOD_MS)
-    expect(within(list()).getByText('pending 14 s')).toBeInTheDocument()
+    expect(within(list()).getByText('pending 13 s')).toBeInTheDocument()
     s.advance(HOUR + TICK_PERIOD_MS)
-    expect(within(list()).getByText('pending 3615 s')).toBeInTheDocument()
+    expect(within(list()).getByText('pending 3614 s')).toBeInTheDocument()
     expect(within(list()).getByRole('button', { name: 'Send again' })).toBeInTheDocument()
     fireEvent.click(within(list()).getByRole('button', { name: 'Dismiss' }))
     expect(screen.queryByText(/^pending/)).toBeNull()
