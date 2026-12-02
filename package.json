@@ -16,7 +16,6 @@
     "test:e2e": "playwright test",
     "test:screenshots": "playwright test screenshots.spec.ts",
     "test:ui": "playwright test --ui",
-    "mock-server": "tsx tests/mock-ws-server.ts",
     "check:race": "node scripts/race-check.mjs"
   },
   "dependencies": {

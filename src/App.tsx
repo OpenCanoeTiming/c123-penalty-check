@@ -6,7 +6,13 @@ import { setApiBaseUrl, wsToHttpUrl } from './services/serverConfig'
 import { saveToCache } from './services/discovery-client'
 import { LiveTablet } from './live/LiveTablet'
 
-function App() {
+/** `?source=fixture` plays a synthetic fixture and needs no server, so it does not wait for discovery. */
+function FixtureApp() {
+  const { settings, updateSettings } = useSettings()
+  return <LiveTablet settings={settings} updateSettings={updateSettings} />
+}
+
+function ServerApp() {
   const { settings, updateSettings } = useSettings()
   const discovery = useServerDiscovery({ serverUrl: settings.serverUrl })
   const discoveryDone = discovery.status !== 'discovering'
@@ -52,6 +58,10 @@ function App() {
       openSettingsOnMount={showSettingsFromDiscovery}
     />
   )
+}
+
+function App() {
+  return new URLSearchParams(window.location.search).get('source') === 'fixture' ? <FixtureApp /> : <ServerApp />
 }
 
 export default App

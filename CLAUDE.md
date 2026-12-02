@@ -113,7 +113,7 @@ src/
 ├── hooks/        # useC123WebSocket, useScoring, useChecks, useSchedule, useGateGroups, useKeyboardInput, …
 ├── services/     # http, scoringApi, checksApi, coursesApi, resultsApi, scheduleApi, discovery-client, …
 ├── store/  styles/  types/  utils/
-tests/            # Playwright e2e + screenshots; mock-ws-server.ts (legacy, retired in M4)
+tests/            # Playwright e2e + screenshots on synthetic fixtures (helpers/fixture-page.ts)
 resources-private/  # not in git
 ```
 
@@ -184,7 +184,7 @@ npm run preview -- --host
 
 The tablet opens `http://<laptop address>:4173` and takes the server's address (`<laptop address>:<server.port>`, without `http://`) in Settings. The on-site process listens on every interface; allow Node on the private network when Windows asks.
 
-**Testing with c123-server (legacy wire):** use the player recipe in `../c123-server/CLAUDE.md` ("Testing with recorded data"), or `./scripts/take-screenshots.sh`, which starts both. Behaviour tests for the migration are tier 3 (TEST-ARCHITECTURE §3.3); `tests/mock-ws-server.ts` is retired then (CLIENT-OBLIGATIONS, rendering clients, "Tests").
+**Testing with c123-server (legacy wire):** use the player recipe in `../c123-server/CLAUDE.md` ("Testing with recorded data"), or `./scripts/take-screenshots.sh`, which starts both. Behaviour tests for the migration are tier 3 (TEST-ARCHITECTURE §3.3).
 
 ---
 
