@@ -443,7 +443,9 @@ describe('browserSocket', () => {
       onmessage: ((ev: { data: unknown }) => void) | null = null
       onclose: (() => void) | null = null
       closed = false
-      constructor(readonly url: string) {
+      readonly url: string
+      constructor(url: string) {
+        this.url = url
         instances.push(this)
       }
       close() {
