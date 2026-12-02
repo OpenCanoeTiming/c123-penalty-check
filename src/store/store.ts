@@ -13,6 +13,7 @@ import type {
   OnsiteEvent,
   Phase,
   PhaseAttemptsResponse,
+  RebaselineScope,
   PhaseChecksResponse,
   Standing,
   Timestamp,
@@ -36,6 +37,8 @@ export type StoreState = WorkflowState & {
   standings: Readonly<Record<string, Standing>> // by standingKey; held for their asOf
   onCourse: OnCourseSet
   asOfSeq: number // the hydration's; a message at or below it is already incorporated (§1.6)
+  /** Set by `event.changed` naming another event: the store is discarded and the transport re-hydrates (§1.6, §7.2). */
+  hydrationRequested: { eventId: string } | null
 }
 
 /** The §7.1 bodies of one hydration step. */
@@ -94,6 +97,7 @@ export function hydrate(h: Hydration): StoreState {
     },
     ...hydrateWorkflow(h.checks),
     asOfSeq: Math.min(...asOfSeqs),
+    hydrationRequested: null,
   }
 }
 
@@ -167,7 +171,107 @@ export function applyMessage(state: StoreState, msg: WsMessage): StoreState {
       return applyFlag(state, msg.flag)
     case 'write.updated':
       return putWrite(state, msg.write)
+    case 'attempt.deleted':
+      return removeStandingEntries(
+        removeAttempts(state, (a) => a.attemptId === msg.attemptId),
+        state.attempts[msg.attemptId]
+      )
+    case 'phase.deleted':
+      return removePhase(state, msg.phaseId)
+    case 'scope.replaced':
+      return replaceScope(state, msg.scope, msg.attempts, msg.standings)
+    case 'event.changed':
+      if (state.event?.eventId === msg.event.eventId) return { ...state, event: msg.event }
+      return discarded(msg.seq, msg.event.eventId)
     default:
       return state
+  }
+}
+
+/** The phaseIds a Standing's scope names: both sides of a `pair` (§7.2). */
+function standingPhases(s: Standing): string[] {
+  return s.scope.kind === 'pair' ? [s.scope.firstPhaseId, s.scope.secondPhaseId] : [s.scope.phaseId]
+}
+
+/** The Phase whose Attempts feed a Standing: a `pair`'s second run (§5). */
+function ownPhase(s: Standing): string {
+  return s.scope.kind === 'pair' ? s.scope.secondPhaseId : s.scope.phaseId
+}
+
+// `attempt.deleted` also removes the Attempt's standing entries (§7.2): its known Entry from the
+// Standings of its own Phase. The unit's `standing.updated` follows; an Entry not known removes nothing.
+function removeStandingEntries(state: StoreState, removed: Attempt | undefined): StoreState {
+  if (!removed || removed.entry.state !== 'known') return state
+  const { entryId } = removed.entry.value
+  const holds = (s: Standing) => ownPhase(s) === removed.phaseId && s.entries.some((e) => e.entryId === entryId)
+  if (!Object.values(state.standings).some(holds)) return state
+  const standings: Record<string, Standing> = {}
+  for (const [key, s] of Object.entries(state.standings)) {
+    standings[key] = holds(s) ? { ...s, entries: s.entries.filter((e) => e.entryId !== entryId) } : s
+  }
+  return { ...state, standings }
+}
+
+function omit<T>(items: Readonly<Record<string, T>>, drop: (item: T) => boolean): Record<string, T> {
+  const out: Record<string, T> = {}
+  for (const [key, item] of Object.entries(items)) if (!drop(item)) out[key] = item
+  return out
+}
+
+// A removed Attempt leaves with its checks and flags; the server keeps them and sends no
+// `check.updated`, and they come back by push if the Attempt does (§2.10, §7.2, §9.12). Its Entry and
+// its write requests stay.
+function removeAttempts(state: StoreState, drop: (a: Attempt) => boolean): StoreState {
+  const gone = new Set(Object.values(state.attempts).filter(drop).map((a) => a.attemptId))
+  if (gone.size === 0) return state
+  return {
+    ...state,
+    attempts: omit(state.attempts, (a) => gone.has(a.attemptId)),
+    checks: omit(state.checks, (c) => gone.has(c.attemptId)),
+    flags: omit(state.flags, (f) => gone.has(f.attemptId)),
+  }
+}
+
+// `phase.deleted`: the Phase, its Attempts with their checks and flags, and every Standing naming it;
+// the Class, Entries and Courses stay (§7.2).
+function removePhase(state: StoreState, phaseId: string): StoreState {
+  const next = removeAttempts(state, (a) => a.phaseId === phaseId)
+  const phases = { ...next.phases }
+  delete phases[phaseId]
+  return {
+    ...next,
+    phases,
+    standings: omit(next.standings, (s) => standingPhases(s).includes(phaseId)),
+  }
+}
+
+// `scope.replaced`: a replace, never a merge. Attempts and Standings of the scope the message does not
+// carry are removed; Phases, Entries, Classes, Courses, checks, flags and writes are untouched (§7.2).
+function replaceScope(state: StoreState, scope: RebaselineScope, attempts: Attempt[], standings: Standing[]): StoreState {
+  const inAttempts = (a: Attempt) => scope.kind === 'event' || a.phaseId === scope.phaseId
+  const inStandings = (s: Standing) => scope.kind === 'event' || standingPhases(s).includes(scope.phaseId)
+  return {
+    ...state,
+    attempts: { ...omit(state.attempts, inAttempts), ...byKey(attempts, (a) => a.attemptId) },
+    standings: { ...omit(state.standings, inStandings), ...byKey(standings, (s) => s.standingKey) },
+  }
+}
+
+// `event.changed` naming another event: everything is discarded until the new hydration (§1.6, §7.2).
+function discarded(seq: number, eventId: string): StoreState {
+  return {
+    event: null,
+    classes: {},
+    courses: {},
+    phases: {},
+    entries: {},
+    attempts: {},
+    standings: {},
+    onCourse: { attemptIds: [], featuredByUpstream: null, asOf: null },
+    checks: {},
+    flags: {},
+    writes: {},
+    asOfSeq: seq,
+    hydrationRequested: { eventId },
   }
 }
