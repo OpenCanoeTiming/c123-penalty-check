@@ -214,6 +214,7 @@ function hydration(over: Partial<Hydration> = {}): Hydration {
       featuredByUpstream: null,
       asOf: AT,
     },
+    checks: [],
     ...over,
   }
 }
