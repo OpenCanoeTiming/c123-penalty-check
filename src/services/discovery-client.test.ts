@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { createFakeClock } from '../clock/fakeClock'
 import {
   normalizeServerUrl,
   getWebSocketUrl,
@@ -6,6 +7,7 @@ import {
   getHostingServerIP,
   C123_PORT,
   STORAGE_KEY,
+  probeServer,
 } from './discovery-client'
 import { wsToHttpUrl, getApiBaseUrl, setApiBaseUrl } from './serverConfig'
 
@@ -227,5 +229,28 @@ describe('discovery-client', () => {
       stubLocation('http://192.168.1.50:8080/')
       expect(normalizeServerUrl('192.168.1.60')).toBe('http://192.168.1.60:27123')
     })
+  })
+})
+
+describe('probeServer on the Clock', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('aborts the request after its timeout and answers null', async () => {
+    const clock = createFakeClock(0)
+    let signal: AbortSignal | undefined
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((_url: string, init: RequestInit) => {
+        signal = init.signal as AbortSignal
+        return new Promise((_, reject) => signal!.addEventListener('abort', () => reject(new Error('aborted'))))
+      })
+    )
+
+    const result = probeServer(clock, '192.168.1.5', 27123, 200)
+    clock.advance(199)
+    expect(signal!.aborted).toBe(false)
+    clock.advance(1)
+    expect(signal!.aborted).toBe(true)
+    expect(await result).toBeNull()
   })
 })

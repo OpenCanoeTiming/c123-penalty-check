@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { renderHook, waitFor } from '@testing-library/react'
+import { createElement, type ReactNode } from 'react'
+import { renderHook, waitFor, act } from '@testing-library/react'
+import { ClockProvider } from '../clock/clockContext'
+import { createFakeClock } from '../clock/fakeClock'
 import { useServerDiscovery } from './useServerDiscovery'
 import { discoverC123Server } from '../services/discovery-client'
 
@@ -51,5 +54,20 @@ describe('useServerDiscovery', () => {
 
     expect(result.current.status).toBe('not-found')
     expect(discoverC123Server).not.toHaveBeenCalled()
+  })
+
+  it('gives up with not-found after 10 s when discovery never settles', async () => {
+    vi.mocked(discoverC123Server).mockReturnValue(new Promise(() => {}))
+    const clock = createFakeClock(0)
+
+    const { result } = renderHook(() => useServerDiscovery({ serverUrl: DEFAULT_SERVER_URL }), {
+      wrapper: ({ children }: { children: ReactNode }) => createElement(ClockProvider, { clock, children }),
+    })
+    act(() => clock.advance(9_999))
+    expect(result.current.status).toBe('discovering')
+    await act(async () => {
+      clock.advance(1)
+    })
+    expect(result.current.status).toBe('not-found')
   })
 })

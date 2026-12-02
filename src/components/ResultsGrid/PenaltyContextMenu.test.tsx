@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { PenaltyContextMenu } from './PenaltyContextMenu'
+import { ClockProvider } from '../../clock/clockContext'
+import { createFakeClock } from '../../clock/fakeClock'
 import type { FlagView } from '../../view/tabletView'
 
 const openFlag: FlagView = {
@@ -197,5 +199,26 @@ describe('PenaltyContextMenu on a read-only row', () => {
     expect(screen.getByText('run still open')).toBeInTheDocument()
     expect(screen.getByText('Verify gate').closest('button')).toBeEnabled()
     expect(screen.getByText('Add flag…').closest('button')).toBeEnabled()
+  })
+})
+
+describe('PenaltyContextMenu dismiss listeners on the Clock', () => {
+  it('start closing on Escape 10 ms after opening and not before', () => {
+    const clock = createFakeClock(0)
+    const onClose = vi.fn()
+    render(
+      <ClockProvider clock={clock}>
+        <PenaltyContextMenu {...base} onClose={onClose} />
+      </ClockProvider>
+    )
+
+    fireEvent.keyDown(document, { key: 'Escape' })
+    clock.advance(9)
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(onClose).not.toHaveBeenCalled()
+
+    clock.advance(1)
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 })

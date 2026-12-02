@@ -177,7 +177,6 @@ describe('write states from a played fixture', () => {
     const settings: Settings = {
       serverUrl: 'ws://localhost:27123/ws',
       serverHistory: [],
-      clientId: 'test-client',
       theme: 'auto',
       sortBy: 'startOrder',
     }

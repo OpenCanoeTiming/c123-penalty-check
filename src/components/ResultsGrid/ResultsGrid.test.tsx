@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, act } from '@testing-library/react'
 import { ResultsGrid } from './ResultsGrid'
+import { ClockProvider } from '../../clock/clockContext'
+import { createFakeClock } from '../../clock/fakeClock'
 import type { GateGroup } from '../../types/ui'
 import type { GateCheckState, GridCourse, GridRow } from '../../view/tabletView'
 
@@ -268,11 +270,12 @@ describe('ResultsGrid section boundary click target', () => {
   })
 
   it('a long-press+click on the handle opens no context menu, verifies once, and does not block the next plain tap (C-2)', () => {
-    vi.useFakeTimers()
-    try {
+    const clock = createFakeClock(0)
+    {
       const onVerifySection = vi.fn()
       const onPenaltySubmit = vi.fn()
       render(
+        <ClockProvider clock={clock}>
         <ResultsGrid
           rows={[buildRow()]}
           course={course}
@@ -281,6 +284,7 @@ describe('ResultsGrid section boundary click target', () => {
           onPenaltySubmit={onPenaltySubmit}
           onVerifySection={onVerifySection}
         />
+        </ClockProvider>
       )
 
       const handle = screen.getByTitle('Verify section ending at gate 3')
@@ -288,7 +292,7 @@ describe('ResultsGrid section boundary click target', () => {
       // if it did, holding past LONG_PRESS_DURATION (500ms) would open the
       // penalty context menu underneath what looks like a single tap.
       fireEvent.mouseDown(handle)
-      vi.advanceTimersByTime(600)
+      clock.advance(600)
       expect(
         screen.queryByRole('menu', { name: /penalty options/i })
       ).not.toBeInTheDocument()
@@ -303,11 +307,9 @@ describe('ResultsGrid section boundary click target', () => {
       const otherCell = screen.getAllByRole('gridcell')[4] // gate 5, outside the section
       fireEvent.click(otherCell)
       fireEvent.click(otherCell)
-      vi.advanceTimersByTime(400) // past the 300ms multi-tap debounce
+      clock.advance(400) // past the 300ms multi-tap debounce
 
       expect(onPenaltySubmit).toHaveBeenCalledWith('42', 5, 0)
-    } finally {
-      vi.useRealTimers()
     }
   })
 })
@@ -410,10 +412,11 @@ describe('ResultsGrid renders the view rows as given', () => {
   })
 
   it('passes the row key, not the bib, back from a penalty entry', () => {
-    vi.useFakeTimers()
-    try {
+    const clock = createFakeClock(0)
+    {
       const onPenaltySubmit = vi.fn()
       render(
+        <ClockProvider clock={clock}>
         <ResultsGrid
           rows={[buildRow({ key: 'row-a' })]}
           course={course}
@@ -421,15 +424,14 @@ describe('ResultsGrid renders the view rows as given', () => {
           allGateGroups={[]}
           onPenaltySubmit={onPenaltySubmit}
         />
+        </ClockProvider>
       )
       const cell = screen.getAllByRole('gridcell')[1]
       fireEvent.click(cell)
       fireEvent.click(cell)
-      vi.advanceTimersByTime(400)
+      clock.advance(400)
 
       expect(onPenaltySubmit).toHaveBeenCalledWith('row-a', 2, 0)
-    } finally {
-      vi.useRealTimers()
     }
   })
 
@@ -440,5 +442,69 @@ describe('ResultsGrid renders the view rows as given', () => {
 
     expect(screen.getAllByRole('gridcell')[0].className).toMatch(/flagged/)
     expect(screen.getAllByRole('gridcell')[1].className).not.toMatch(/flagged|verified|stale/)
+  })
+})
+
+describe('ResultsGrid long press and multi-tap on the Clock (CO L120, L124, L129)', () => {
+  const menu = () => screen.queryByRole('menu', { name: /penalty options/i })
+
+  function renderOnClock() {
+    const clock = createFakeClock(0)
+    const onPenaltySubmit = vi.fn()
+    render(
+      <ClockProvider clock={clock}>
+        <ResultsGrid
+          rows={[buildRow()]}
+          course={course}
+          activeGateGroup={null}
+          allGateGroups={[]}
+          onPenaltySubmit={onPenaltySubmit}
+        />
+      </ClockProvider>
+    )
+    return { clock, onPenaltySubmit }
+  }
+
+  it('opens the context menu 500 ms after a mouse press and not before', () => {
+    const { clock } = renderOnClock()
+    fireEvent.mouseDown(screen.getAllByRole('gridcell')[1], { button: 0 })
+
+    act(() => clock.advance(499))
+    expect(menu()).not.toBeInTheDocument()
+    act(() => clock.advance(1))
+    expect(menu()).toBeInTheDocument()
+  })
+
+  it('opens the context menu 500 ms after a touch start and not before', () => {
+    const { clock } = renderOnClock()
+    fireEvent.touchStart(screen.getAllByRole('gridcell')[1], { touches: [{ clientX: 10, clientY: 10 }] })
+
+    act(() => clock.advance(499))
+    expect(menu()).not.toBeInTheDocument()
+    act(() => clock.advance(1))
+    expect(menu()).toBeInTheDocument()
+  })
+
+  it('opens no menu when the press is released before the duration', () => {
+    const { clock } = renderOnClock()
+    const cell = screen.getAllByRole('gridcell')[1]
+    fireEvent.mouseDown(cell, { button: 0 })
+    clock.advance(300)
+    fireEvent.mouseUp(cell)
+    clock.advance(1000)
+
+    expect(menu()).not.toBeInTheDocument()
+  })
+
+  it('completes a double tap 300 ms after the last tap and not before', () => {
+    const { clock, onPenaltySubmit } = renderOnClock()
+    const cell = screen.getAllByRole('gridcell')[1]
+    fireEvent.click(cell)
+    fireEvent.click(cell)
+
+    clock.advance(299)
+    expect(onPenaltySubmit).not.toHaveBeenCalled()
+    clock.advance(1)
+    expect(onPenaltySubmit).toHaveBeenCalledWith('42', 2, 0)
   })
 })
