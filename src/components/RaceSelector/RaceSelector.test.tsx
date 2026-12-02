@@ -1,23 +1,14 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { RaceSelector } from './RaceSelector'
-import type { ProcessedRace } from '../../hooks/useSchedule'
+import type { RaceOption } from '../../view/tabletView'
 
-function buildRace(overrides: Partial<ProcessedRace> = {}): ProcessedRace {
+function buildRace(overrides: Partial<RaceOption> = {}): RaceOption {
   return {
-    raceId: 'race-001',
-    order: 1,
-    mainTitle: 'K1m',
-    subTitle: 'střední trať',
-    shortTitle: 'K1m - 1. jízda',
-    displayTitle: 'K1m - 1. jízda',
-    date: null,
-    courseNr: null,
-    raceStatus: 5,
-    startTime: '10:00:00',
-    isActive: true,
-    isRunning: false,
-    isFinished: true,
+    id: 'race-001',
+    label: 'K1m - 1. jízda',
+    running: false,
+    progress: null,
     ...overrides,
   }
 }
@@ -39,17 +30,17 @@ const base = {
 // or a query against a nested node, which would only ever hold in jsdom.
 describe('RaceSelector verification indicator', () => {
   it('marks a fully verified race as done', () => {
-    render(<RaceSelector {...base} getRaceCheckState={() => ({ checked: 8, total: 8, openFlags: 0 })} />)
+    render(<RaceSelector {...base} races={[buildRace({ progress: { checked: 8, total: 8, openFlags: 0 } })]} />)
     expect(screen.getByRole('option', { name: /✓/ })).toBeInTheDocument()
   })
 
   it('shows progress while a race is partly verified', () => {
-    render(<RaceSelector {...base} getRaceCheckState={() => ({ checked: 3, total: 8, openFlags: 0 })} />)
+    render(<RaceSelector {...base} races={[buildRace({ progress: { checked: 3, total: 8, openFlags: 0 } })]} />)
     expect(screen.getByRole('option', { name: /3\/8/ })).toBeInTheDocument()
   })
 
   it('shows nothing when there is nothing to verify yet', () => {
-    render(<RaceSelector {...base} getRaceCheckState={() => ({ checked: 0, total: 0, openFlags: 0 })} />)
+    render(<RaceSelector {...base} races={[buildRace({ progress: { checked: 0, total: 0, openFlags: 0 } })]} />)
     expect(screen.queryByRole('option', { name: /\d\/\d/ })).not.toBeInTheDocument()
     // checked === total holds here too (0 === 0) - this also confirms the
     // "done" branch requires total > 0 as its own guard, not just equal
@@ -58,12 +49,12 @@ describe('RaceSelector verification indicator', () => {
   })
 
   it('marks a race whose results are not loaded yet with a dash, distinct from nothing verified', () => {
-    render(<RaceSelector {...base} getRaceCheckState={() => null} />)
+    render(<RaceSelector {...base} races={[buildRace({ progress: 'not-loaded' })]} />)
     expect(screen.getByRole('option', { name: /–$/ })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: /✓/ })).not.toBeInTheDocument()
   })
 
-  it('renders nothing when getRaceCheckState is not provided', () => {
+  it('renders nothing when the race carries no progress (verification unavailable)', () => {
     render(<RaceSelector {...base} />)
     expect(screen.queryByRole('option', { name: /✓/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('option', { name: /\d\/\d/ })).not.toBeInTheDocument()
@@ -74,7 +65,7 @@ describe('RaceSelector verification indicator', () => {
   // exceeding total should never happen from a correct getRaceProgress, but
   // this guards the derivation itself: exact equality, not `checked >= total`.
   it('does not mark a race done when checked exceeds total', () => {
-    render(<RaceSelector {...base} getRaceCheckState={() => ({ checked: 9, total: 8, openFlags: 0 })} />)
+    render(<RaceSelector {...base} races={[buildRace({ progress: { checked: 9, total: 8, openFlags: 0 } })]} />)
     expect(screen.queryByRole('option', { name: /✓/ })).not.toBeInTheDocument()
     expect(screen.getByRole('option', { name: /9\/8/ })).toBeInTheDocument()
   })
@@ -84,24 +75,19 @@ describe('RaceSelector verification indicator', () => {
   // Falls through to the ratio branch, same as the "checked exceeds total"
   // case above - the tick is reserved for "nothing left to look at".
   it('does not mark a race done while an open flag remains, even with every gate checked', () => {
-    render(<RaceSelector {...base} getRaceCheckState={() => ({ checked: 8, total: 8, openFlags: 1 })} />)
+    render(<RaceSelector {...base} races={[buildRace({ progress: { checked: 8, total: 8, openFlags: 1 } })]} />)
     expect(screen.queryByRole('option', { name: /✓/ })).not.toBeInTheDocument()
     expect(screen.getByRole('option', { name: /8\/8/ })).toBeInTheDocument()
   })
 
-  it('looks up check state per race rather than sharing one state across the list', () => {
+  it('shows each race its own check state rather than sharing one across the list', () => {
     const races = [
-      buildRace({ raceId: 'race-001', displayTitle: 'K1m - 1. jízda' }),
-      buildRace({ raceId: 'race-002', displayTitle: 'C1w - 1. jízda' }),
+      buildRace({ id: 'race-001', label: 'K1m - 1. jízda', progress: { checked: 8, total: 8, openFlags: 0 } }),
+      buildRace({ id: 'race-002', label: 'C1w - 1. jízda', progress: { checked: 2, total: 5, openFlags: 0 } }),
     ]
-    const getRaceCheckState = vi.fn((raceId: string) =>
-      raceId === 'race-001' ? { checked: 8, total: 8, openFlags: 0 } : { checked: 2, total: 5, openFlags: 0 }
-    )
 
-    render(<RaceSelector {...base} races={races} getRaceCheckState={getRaceCheckState} />)
+    render(<RaceSelector {...base} races={races} />)
 
-    expect(getRaceCheckState).toHaveBeenCalledWith('race-001')
-    expect(getRaceCheckState).toHaveBeenCalledWith('race-002')
     expect(screen.getByRole('option', { name: 'K1m - 1. jízda ✓' })).toBeInTheDocument()
     expect(screen.getByRole('option', { name: 'C1w - 1. jízda 2/5' })).toBeInTheDocument()
   })

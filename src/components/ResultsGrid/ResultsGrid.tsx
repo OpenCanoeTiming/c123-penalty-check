@@ -20,25 +20,22 @@ import {
   memo,
   type UIEvent,
 } from 'react'
-import type { C123ResultRow, C123RaceConfigData } from '../../types/c123server'
-import type { GateGroup, ResultsSortOption } from '../../types/ui'
+import type { GateGroup } from '../../types/ui'
 import type { PenaltyValue } from '../../types/scoring'
-import type { FlagEntry, GateCheckStatus } from '../../types/checks'
+import type { FlagView, GateCheckState, GridCourse, GridRow } from '../../view/tabletView'
 import { useFocusNavigation, useKeyboardInput, useMultiTap } from '../../hooks'
-import { parseResultsGatesString, sectionGatesFor } from '../../utils'
+import { sectionGatesFor } from '../../utils'
 import { PenaltyContextMenu } from './PenaltyContextMenu'
 import styles from './ResultsGrid.module.css'
 
-/** Pre-parsed penalty values for a single row (parsed once, used for all cells) */
-type ParsedPenalties = (number | null)[]
-
 /** Props for memoized PenaltyCell component */
 interface PenaltyCellProps {
-  penalties: ParsedPenalties
+  penalties: GridRow['gates']
   gateIndex: number
   colIndex: number
   rowIndex: number
   gateNumber: number
+  rowKey: string
   competitorBib: string
   isReverse: boolean
   isFocused: boolean
@@ -47,7 +44,7 @@ interface PenaltyCellProps {
   isBoundary: boolean
   /** This gate is the last gate of a section (independent of isBoundary - see sectionEndGates) */
   isSectionEnd: boolean
-  getGateStatus?: (bib: string, gate: number) => GateCheckStatus
+  checkState: GateCheckState
   onCellClick: (e: React.MouseEvent, rowIndex: number, colIndex: number) => void
   onMouseDown: (e: React.MouseEvent, rowIndex: number, colIndex: number) => void
   onMouseUp: () => void
@@ -64,7 +61,7 @@ interface PenaltyCellProps {
     colIndex: number
   ) => void
   /** Verify the whole section ending at this gate - the click counterpart to Shift+Space */
-  onSectionVerify: (bib: string, gate: number) => void
+  onSectionVerify: (rowKey: string, gate: number) => void
 }
 
 /** Memoized penalty cell - only re-renders when its specific props change */
@@ -74,6 +71,7 @@ const PenaltyCell = memo(function PenaltyCell({
   colIndex,
   rowIndex,
   gateNumber,
+  rowKey,
   competitorBib,
   isReverse,
   isFocused,
@@ -81,7 +79,7 @@ const PenaltyCell = memo(function PenaltyCell({
   isRowFocus,
   isBoundary,
   isSectionEnd,
-  getGateStatus,
+  checkState,
   onCellClick,
   onMouseDown,
   onMouseUp,
@@ -132,8 +130,7 @@ const PenaltyCell = memo(function PenaltyCell({
   }
 
   // Verification state - flagged > stale > verified > plain (loudest first)
-  const status = getGateStatus?.(competitorBib, gateNumber) ?? 'plain'
-  if (status !== 'plain') className += ` ${styles[status]}`
+  if (checkState !== 'plain') className += ` ${styles[checkState]}`
 
   // Build aria-label: "Gate 5, Bib 10, clear" or "Gate 5, Bib 10, empty"
   const ariaLabel = `Gate ${gateNumber}, Bib ${competitorBib}, ${penaltyLabel}`
@@ -178,7 +175,7 @@ const PenaltyCell = memo(function PenaltyCell({
           onContextMenu={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation()
-            onSectionVerify(competitorBib, gateNumber)
+            onSectionVerify(rowKey, gateNumber)
           }}
         />
       )}
@@ -187,30 +184,21 @@ const PenaltyCell = memo(function PenaltyCell({
 })
 
 interface ResultsGridProps {
-  rows: C123ResultRow[]
-  raceConfig: C123RaceConfigData | null
-  raceId: string | null
+  /** Rows in display order; each carries its gate values and per-gate states */
+  rows: GridRow[]
+  course: GridCourse
   activeGateGroup: GateGroup | null
   allGateGroups: GateGroup[]
-  sortBy: ResultsSortOption
   onGroupSelect?: (groupId: string | null) => void
-  onPenaltySubmit: (
-    bib: string,
-    gate: number,
-    value: PenaltyValue,
-    raceId?: string
-  ) => void
-  getGateStatus?: (bib: string, gate: number) => GateCheckStatus
+  onPenaltySubmit: (rowKey: string, gate: number, value: PenaltyValue) => void
   /** Toggle verification of a single gate (Space) */
-  onToggleCheck?: (bib: string, gate: number) => void
+  onToggleCheck?: (rowKey: string, gate: number) => void
   /** Verify every gate in a section at once (Shift+Space, or the boundary click target) */
-  onVerifySection?: (bib: string, gates: number[]) => void
-  /** This gate's open (unresolved) flag, if any - feeds the context menu's "Resolve flag..." entry */
-  getOpenFlag?: (bib: string, gate: number) => FlagEntry | null
+  onVerifySection?: (rowKey: string, gates: number[]) => void
   /** Open the create-flag dialog for a gate */
-  onAddFlag?: (bib: string, gate: number) => void
+  onAddFlag?: (rowKey: string, gate: number) => void
   /** Open the resolve-flag dialog for an existing flag */
-  onResolveFlag?: (flag: FlagEntry) => void
+  onResolveFlag?: (flag: FlagView) => void
 }
 
 // Scroll constants for auto-scrolling focused cell into view
@@ -227,32 +215,15 @@ const LONG_PRESS_DURATION = 500
 // characters in it.
 const ZERO_WIDTH_SPACE = String.fromCharCode(8203)
 
-// Format time - display in seconds only
-function formatTime(seconds: number | null | undefined): string {
-  if (seconds == null) return ''
-  return `${seconds.toFixed(2)}s`
-}
-
-// Calculate penalty total from pre-parsed penalties array
-function calculatePenaltyTotal(penalties: ParsedPenalties): string {
-  const total = penalties.reduce<number>((sum, p) => sum + (p ?? 0), 0)
-  if (total === 0) return ''
-  return `+${total}`
-}
-
 export function ResultsGrid({
-  rows,
-  raceConfig,
-  raceId,
+  rows: sortedRows,
+  course,
   activeGateGroup,
   allGateGroups,
-  sortBy,
   onGroupSelect,
   onPenaltySubmit,
-  getGateStatus,
   onToggleCheck,
   onVerifySection,
-  getOpenFlag,
   onAddFlag,
   onResolveFlag,
 }: ResultsGridProps) {
@@ -285,9 +256,8 @@ export function ResultsGrid({
     [allGateGroups]
   )
 
-  // Race config
-  const nrGates = raceConfig?.nrGates ?? 0
-  const gateConfig = raceConfig?.gateConfig ?? ''
+  // Course
+  const nrGates = course.gates.length
 
   // Visible gates (filtered by active group)
   const visibleGateIndices = useMemo(() => {
@@ -345,34 +315,6 @@ export function ResultsGrid({
     return ends
   }, [visibleGateIndices, customGroups])
 
-  // Sort rows
-  const sortedRows = useMemo(() => {
-    const sorted = [...rows]
-    switch (sortBy) {
-      case 'startOrder':
-        sorted.sort((a, b) => (a.startOrder ?? 999) - (b.startOrder ?? 999))
-        break
-      case 'bib':
-        sorted.sort((a, b) => parseInt(a.bib) - parseInt(b.bib))
-        break
-      case 'rank':
-      default:
-        sorted.sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999))
-        break
-    }
-    return sorted
-  }, [rows, sortBy])
-
-  // Pre-parse penalties for all rows (once per row, not per cell)
-  // Maps bib -> parsed penalties array
-  const parsedPenaltiesMap = useMemo(() => {
-    const map = new Map<string, ParsedPenalties>()
-    for (const row of sortedRows) {
-      map.set(row.bib, parseResultsGatesString(row.gates))
-    }
-    return map
-  }, [sortedRows])
-
   // Focus navigation
   const {
     position,
@@ -383,11 +325,6 @@ export function ResultsGrid({
     columnCount: visibleGateIndices.length,
   })
 
-  // Check if current row is disabled (DNS/DNF/DSQ)
-  const isRowDisabled = useCallback((row: C123ResultRow) => {
-    return !!row.status
-  }, [])
-
   // Keyboard input for penalty values
   const { handleKeyDown: handleInputKeyDown } = useKeyboardInput({
     onPenaltyInput: (value: PenaltyValue) => {
@@ -395,14 +332,14 @@ export function ResultsGrid({
       if (!row) return
       const gateIndex = visibleGateIndices[position.column]
       const gate = gateIndex + 1
-      onPenaltySubmit(row.bib, gate, value, raceId ?? undefined)
+      onPenaltySubmit(row.key, gate, value)
     },
     onClear: () => {
       const row = sortedRows[position.row]
       if (!row) return
       const gateIndex = visibleGateIndices[position.column]
       const gate = gateIndex + 1
-      onPenaltySubmit(row.bib, gate, null, raceId ?? undefined)
+      onPenaltySubmit(row.key, gate, null)
     },
   })
 
@@ -428,12 +365,11 @@ export function ResultsGrid({
         // ever populated, it sits first in allGroups and .find() would match
         // it before any real section, verifying the entire course on one
         // press. customGroups already excludes it.
-        onVerifySection?.(row.bib, sectionGatesFor(gate, customGroups))
+        onVerifySection?.(row.key, sectionGatesFor(gate, customGroups))
         return true
       }
 
-      const penalties = parsedPenaltiesMap.get(row.bib) ?? []
-      if (penalties[gateIndex] == null) {
+      if (row.gates[gateIndex] == null) {
         // An empty gate has nothing to verify against the paper protocol -
         // report why instead of silently eating the keystroke. Toggle a
         // trailing zero-width space (invisible, inaudible) so back-to-back
@@ -449,14 +385,13 @@ export function ResultsGrid({
         return true
       }
 
-      onToggleCheck?.(row.bib, gate)
+      onToggleCheck?.(row.key, gate)
       return true
     },
     [
       sortedRows,
       position,
       visibleGateIndices,
-      parsedPenaltiesMap,
       customGroups,
       onVerifySection,
       onToggleCheck,
@@ -535,8 +470,8 @@ export function ResultsGrid({
   // customGroups, not allGateGroups - see the matching comment in
   // handleVerifyKeyDown.
   const handleSectionVerify = useCallback(
-    (bib: string, gate: number) => {
-      onVerifySection?.(bib, sectionGatesFor(gate, customGroups))
+    (rowKey: string, gate: number) => {
+      onVerifySection?.(rowKey, sectionGatesFor(gate, customGroups))
     },
     [onVerifySection, customGroups]
   )
@@ -548,9 +483,9 @@ export function ResultsGrid({
       if (!row) return
       const gateIndex = visibleGateIndices[colIndex]
       const gate = gateIndex + 1
-      onPenaltySubmit(row.bib, gate, value, raceId ?? undefined)
+      onPenaltySubmit(row.key, gate, value)
     },
-    [sortedRows, visibleGateIndices, onPenaltySubmit, raceId]
+    [sortedRows, visibleGateIndices, onPenaltySubmit]
   )
 
   // Multi-tap handler: 1=select, 2=0, 3=2, 4=50
@@ -696,18 +631,16 @@ export function ResultsGrid({
     const row = sortedRows[contextMenu.row]
     if (!row) return null
     const gateIndex = visibleGateIndices[contextMenu.col]
-    const penalties = parsedPenaltiesMap.get(row.bib) ?? []
-    const value = penalties[gateIndex]
+    const value = row.gates[gateIndex]
     // Cast to PenaltyValue - in practice only 0, 2, 50, or null
     if (value === 0 || value === 2 || value === 50) return value
     return null
   }
 
-  // Bib/gate under the context menu, if any - shared by the verify/flag
+  // Row/gate under the context menu, if any - shared by the verify/flag
   // wiring below so each doesn't re-derive them from contextMenu.row/col.
-  const contextMenuBib = contextMenu
-    ? (sortedRows[contextMenu.row]?.bib ?? null)
-    : null
+  const contextMenuRow = contextMenu ? (sortedRows[contextMenu.row] ?? null) : null
+  const contextMenuKey = contextMenuRow?.key ?? null
   const contextMenuGateIndex = contextMenu
     ? visibleGateIndices[contextMenu.col]
     : undefined
@@ -715,16 +648,21 @@ export function ResultsGrid({
     contextMenuGateIndex !== undefined ? contextMenuGateIndex + 1 : null
 
   // Whether the context menu's gate can be verified - mirrors
-  // handleVerifyKeyDown's own check (raw parsed value, not narrowed to
+  // handleVerifyKeyDown's own check (raw value, not narrowed to
   // 0/2/50) so the menu and the keyboard agree on team-race gates, which
   // carry cumulative values like 52/100/150 that getContextMenuValue()
   // collapses to null. An empty gate is not verifiable; a 52 gate is not
   // empty.
   const contextMenuCanVerify =
-    contextMenuBib !== null && contextMenuGateIndex !== undefined
-      ? (parsedPenaltiesMap.get(contextMenuBib) ?? [])[contextMenuGateIndex] !=
-        null
+    contextMenuRow !== null && contextMenuGateIndex !== undefined
+      ? contextMenuRow.gates[contextMenuGateIndex] != null
       : false
+
+  // Per-gate state under the context menu
+  const contextMenuGateState =
+    contextMenuRow !== null && contextMenuGateIndex !== undefined
+      ? contextMenuRow.gateStates[contextMenuGateIndex]
+      : undefined
 
   if (sortedRows.length === 0 || nrGates === 0) {
     return <div className={styles.gridContainer}>No data</div>
@@ -799,7 +737,7 @@ export function ResultsGrid({
             <tr>
               {visibleGateIndices.map((gateIndex, colIndex) => {
                 const gateNum = gateIndex + 1
-                const isReverse = gateConfig[gateIndex] === 'R'
+                const isReverse = course.gates[gateIndex]?.upstream ?? false
                 const isFocused = colIndex === position.column
                 const isBoundary = groupBoundaries.has(gateNum)
 
@@ -832,8 +770,7 @@ export function ResultsGrid({
           <tbody>
             {sortedRows.map((row, rowIndex) => {
               const isFocused = rowIndex === position.row
-              const isDisabled = isRowDisabled(row)
-              const penalties = parsedPenaltiesMap.get(row.bib) ?? []
+              const isDisabled = row.disabled
               const rowClasses = [
                 isFocused && styles.focused,
                 isDisabled && styles.disabled,
@@ -843,7 +780,7 @@ export function ResultsGrid({
 
               return (
                 <tr
-                  key={row.bib}
+                  key={row.key}
                   className={rowClasses || undefined}
                   role="row"
                 >
@@ -858,13 +795,9 @@ export function ResultsGrid({
                   <td
                     className={`${styles.colTime} ${isDisabled ? styles.colStatus : ''}`}
                   >
-                    {isDisabled
-                      ? row.status
-                      : formatTime(row.time ? parseFloat(row.time) : null)}
+                    {row.resultText}
                   </td>
-                  <td className={styles.colPen}>
-                    {isDisabled ? '' : calculatePenaltyTotal(penalties)}
-                  </td>
+                  <td className={styles.colPen}>{row.penaltyText}</td>
                 </tr>
               )
             })}
@@ -886,11 +819,10 @@ export function ResultsGrid({
         <table>
           <tbody>
             {sortedRows.map((row, rowIndex) => {
-              const isDisabled = isRowDisabled(row)
-              const penalties = parsedPenaltiesMap.get(row.bib) ?? []
+              const isDisabled = row.disabled
               return (
                 <tr
-                  key={row.bib}
+                  key={row.key}
                   className={isDisabled ? styles.disabled : undefined}
                 >
                   {visibleGateIndices.map((gateIndex, colIndex) => {
@@ -903,16 +835,17 @@ export function ResultsGrid({
                       rowIndex === position.row && colIndex !== position.column
                     const isBoundary = groupBoundaries.has(gateNum)
                     const isSectionEnd = sectionEndGates.has(gateNum)
-                    const isReverse = gateConfig[gateIndex] === 'R'
+                    const isReverse = course.gates[gateIndex]?.upstream ?? false
 
                     return (
                       <PenaltyCell
                         key={gateIndex}
-                        penalties={penalties}
+                        penalties={row.gates}
                         gateIndex={gateIndex}
                         colIndex={colIndex}
                         rowIndex={rowIndex}
                         gateNumber={gateNum}
+                        rowKey={row.key}
                         competitorBib={row.bib}
                         isReverse={isReverse}
                         isFocused={isFocused}
@@ -920,7 +853,7 @@ export function ResultsGrid({
                         isRowFocus={isRowFocus}
                         isBoundary={isBoundary}
                         isSectionEnd={isSectionEnd}
-                        getGateStatus={getGateStatus}
+                        checkState={row.gateStates[gateIndex]?.check ?? 'plain'}
                         onCellClick={handleCellClick}
                         onMouseDown={handleCellMouseDown}
                         onMouseUp={handleCellMouseUp}
@@ -948,32 +881,32 @@ export function ResultsGrid({
           onSelect={handleContextMenuSelect}
           onClose={handleContextMenuClose}
           checkStatus={
-            contextMenuBib && contextMenuGate
-              ? (getGateStatus?.(contextMenuBib, contextMenuGate) ?? 'plain')
+            contextMenuKey && contextMenuGate
+              ? (contextMenuGateState?.check ?? 'plain')
               : 'plain'
           }
           canVerify={contextMenuCanVerify}
           openFlag={
-            contextMenuBib && contextMenuGate
-              ? (getOpenFlag?.(contextMenuBib, contextMenuGate) ?? null)
+            contextMenuKey && contextMenuGate
+              ? (contextMenuGateState?.openFlag ?? null)
               : null
           }
           onToggleCheck={() => {
-            if (contextMenuBib && contextMenuGate) {
-              onToggleCheck?.(contextMenuBib, contextMenuGate)
+            if (contextMenuKey && contextMenuGate) {
+              onToggleCheck?.(contextMenuKey, contextMenuGate)
             }
           }}
           onVerifySection={() => {
-            if (contextMenuBib && contextMenuGate) {
+            if (contextMenuKey && contextMenuGate) {
               onVerifySection?.(
-                contextMenuBib,
+                contextMenuKey,
                 sectionGatesFor(contextMenuGate, customGroups)
               )
             }
           }}
           onAddFlag={() => {
-            if (contextMenuBib && contextMenuGate) {
-              onAddFlag?.(contextMenuBib, contextMenuGate)
+            if (contextMenuKey && contextMenuGate) {
+              onAddFlag?.(contextMenuKey, contextMenuGate)
             }
           }}
           onResolveFlag={(flag) => onResolveFlag?.(flag)}

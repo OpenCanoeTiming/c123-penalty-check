@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { CheckProgress } from './CheckProgress'
+import type { CheckProgressView } from '../../view/tabletView'
 
-function progress(overrides: Partial<{ checked: number; total: number; openFlags: number }> = {}) {
+function progress(overrides: Partial<CheckProgressView> = {}): CheckProgressView {
   const { checked = 0, total = 0, openFlags = 0 } = overrides
-  return { checked, total, openFlags, percentage: total > 0 ? Math.round((checked / total) * 100) : 0 }
+  return { checked, total, openFlags }
 }
 
 describe('CheckProgress', () => {

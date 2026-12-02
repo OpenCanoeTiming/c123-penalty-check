@@ -19,11 +19,13 @@ import { createFlag, resolveFlag } from './services/checksApi'
 import { describeApiError } from './services/http'
 import { parseResultsGatesString, pickVerificationProps, submitPenaltyAndVerify } from './utils'
 import type { CheckChangedEvent, FlagChangedEvent, FlagEntry, GateCheckStatus } from './types/checks'
+import type { FlagView } from './view/tabletView'
+import { bibOfRowKey, toGridCourse, toGridRows, toRaceOptions } from './view/legacyAdapter'
 
 /** What the flag dialog is open for: a new flag on a gate, or an existing one to close out. */
 type FlagDialogTarget =
   | { mode: 'create'; raceId: string; bib: string; gate: number }
-  | { mode: 'resolve'; raceId: string; flag: FlagEntry }
+  | { mode: 'resolve'; raceId: string; flag: FlagView }
 
 /**
  * The open flag dialog, or null when there is none.
@@ -348,12 +350,14 @@ export function AppContent({ settings, updateSettings, openSettingsOnMount }: Ap
     [selectedRaceResults]
   )
 
+  // The live value comes with the call: the adapter already holds the row's
+  // parsed gates, the same values getLiveGateValue would read.
   const getGateStatus = useCallback(
-    (bib: string, gate: number): GateCheckStatus => {
+    (bib: string, gate: number, liveValue: number | null): GateCheckStatus => {
       if (!effectiveSelectedRaceId) return 'plain'
-      return checks.getStatus(effectiveSelectedRaceId, bib, gate, getLiveGateValue(bib, gate))
+      return checks.getStatus(effectiveSelectedRaceId, bib, gate, liveValue)
     },
-    [effectiveSelectedRaceId, checks, getLiveGateValue]
+    [effectiveSelectedRaceId, checks]
   )
 
   const handleToggleCheck = useCallback(
@@ -401,7 +405,7 @@ export function AppContent({ settings, updateSettings, openSettingsOnMount }: Ap
   )
 
   const handleResolveFlag = useCallback(
-    (flag: FlagEntry) => {
+    (flag: FlagView) => {
       if (!effectiveSelectedRaceId) return
       openFlagDialog({ mode: 'resolve', raceId: effectiveSelectedRaceId, flag })
     },
@@ -485,6 +489,25 @@ export function AppContent({ settings, updateSettings, openSettingsOnMount }: Ap
     return { checked, total, openFlags, percentage: total > 0 ? Math.round((checked / total) * 100) : 0 }
   }, [raceProgress])
 
+  // View data for the components, through the legacy adapter
+  const raceOptions = useMemo(
+    () => toRaceOptions(visibleRaces, checks.available ? getRaceCheckState : undefined),
+    [visibleRaces, checks.available, getRaceCheckState]
+  )
+
+  const gridCourse = useMemo(() => toGridCourse(effectiveRaceConfig), [effectiveRaceConfig])
+
+  const gridRows = useMemo(
+    () =>
+      toGridRows(
+        selectedRaceResults?.rows ?? [],
+        settings.sortBy,
+        gridCourse.gates.length,
+        pickVerificationProps(checks.available, { checkState: getGateStatus, openFlag: getOpenFlag })
+      ),
+    [selectedRaceResults, settings.sortBy, gridCourse, checks.available, getGateStatus, getOpenFlag]
+  )
+
   // Apply theme to document element
   // Design system uses .theme-light / .theme-dark classes on :root
   useEffect(() => {
@@ -514,18 +537,36 @@ export function AppContent({ settings, updateSettings, openSettingsOnMount }: Ap
     [setGatePenalty, checks]
   )
 
+  // The grid hands back row keys; on the legacy path a key resolves to a bib
+  const handleGridPenaltySubmit = useCallback(
+    (rowKey: string, gate: number, value: import('./types/scoring').PenaltyValue) =>
+      handlePenaltySubmit(bibOfRowKey(rowKey), gate, value, effectiveSelectedRaceId ?? undefined),
+    [handlePenaltySubmit, effectiveSelectedRaceId]
+  )
+  const handleGridToggleCheck = useCallback(
+    (rowKey: string, gate: number) => handleToggleCheck(bibOfRowKey(rowKey), gate),
+    [handleToggleCheck]
+  )
+  const handleGridVerifySection = useCallback(
+    (rowKey: string, gates: number[]) => handleVerifySection(bibOfRowKey(rowKey), gates),
+    [handleVerifySection]
+  )
+  const handleGridAddFlag = useCallback(
+    (rowKey: string, gate: number) => handleAddFlag(bibOfRowKey(rowKey), gate),
+    [handleAddFlag]
+  )
+
   return (
     <Layout
       header={
         <Header
-          races={visibleRaces}
+          races={raceOptions}
           selectedRaceId={effectiveSelectedRaceId}
           onSelectRace={handleSelectRace}
           isConnected={connectionState === 'connected'}
           onOpenSettings={() => setShowSettings(true)}
           onlyRunning={onlyRunning}
           onToggleOnlyRunning={() => setOnlyRunning((v) => !v)}
-          {...pickVerificationProps(checks.available, { getRaceCheckState })}
         />
       }
       footer={
@@ -638,20 +679,16 @@ export function AppContent({ settings, updateSettings, openSettingsOnMount }: Ap
               <ResultsGrid
                 // Key forces remount when gate count changes, ensuring sticky recalculates
                 key={`grid-${effectiveRaceConfig?.nrGates ?? 0}`}
-                rows={selectedRaceResults!.rows}
-                raceConfig={effectiveRaceConfig!}
-                raceId={effectiveSelectedRaceId}
+                rows={gridRows}
+                course={gridCourse}
                 activeGateGroup={activeGroup}
                 allGateGroups={allGroups}
-                sortBy={settings.sortBy}
                 onGroupSelect={setActiveGroup}
-                onPenaltySubmit={handlePenaltySubmit}
+                onPenaltySubmit={handleGridPenaltySubmit}
                 {...pickVerificationProps(checks.available, {
-                  getGateStatus,
-                  onToggleCheck: handleToggleCheck,
-                  onVerifySection: handleVerifySection,
-                  getOpenFlag,
-                  onAddFlag: handleAddFlag,
+                  onToggleCheck: handleGridToggleCheck,
+                  onVerifySection: handleGridVerifySection,
+                  onAddFlag: handleGridAddFlag,
                   onResolveFlag: handleResolveFlag,
                 })}
               />

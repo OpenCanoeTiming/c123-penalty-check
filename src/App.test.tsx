@@ -18,6 +18,7 @@ import { render, act, screen, fireEvent } from '@testing-library/react'
 import { AppContent } from './App'
 import type { Settings } from './hooks/useSettings'
 import type { C123ResultsData, C123RaceConfigData } from './types/c123server'
+import type { GridRow, RaceOption } from './view/tabletView'
 
 vi.mock('./hooks/useC123WebSocket')
 // Mocks only the `useChecks` hook itself, not the whole module: `isProgressDone`
@@ -229,7 +230,7 @@ beforeEach(() => {
 
 describe('AppContent verification wiring (task 11 review, Important-1)', () => {
   it('passes verification props to the grid and the race switcher when checks are available', async () => {
-    setupChecks({ available: true })
+    setupChecks({ available: true, getStatus: vi.fn(() => 'verified') })
     // Async act: flushes the schedule/courses REST-fetch effect's mocked
     // promises (they resolve on a microtask after render() itself returns)
     // before assertions run, so the effect's own setState calls don't land
@@ -239,37 +240,42 @@ describe('AppContent verification wiring (task 11 review, Important-1)', () => {
     })
 
     expect(gridProps).not.toBeNull()
-    expect(typeof gridProps!.getGateStatus).toBe('function')
     expect(typeof gridProps!.onToggleCheck).toBe('function')
     expect(typeof gridProps!.onVerifySection).toBe('function')
-    expect(typeof gridProps!.getOpenFlag).toBe('function')
     expect(typeof gridProps!.onAddFlag).toBe('function')
     expect(typeof gridProps!.onResolveFlag).toBe('function')
+    const [row] = gridProps!.rows as GridRow[]
+    expect(row.gateStates.map((s) => s.check)).toEqual(['verified', 'verified', 'verified'])
 
     expect(headerProps).not.toBeNull()
-    expect(typeof headerProps!.getRaceCheckState).toBe('function')
+    const [option] = headerProps!.races as RaceOption[]
+    expect(option.progress).toEqual({ checked: 0, total: 0, openFlags: 0 })
   })
 
   it('passes no verification props at all when checks are unavailable (graceful disable)', async () => {
-    setupChecks({ available: false, unavailableReason: { status: 404, message: 'nope' } })
+    setupChecks({
+      available: false,
+      unavailableReason: { status: 404, message: 'nope' },
+      getStatus: vi.fn(() => 'verified'),
+    })
     await act(async () => {
       render(<AppContent settings={testSettings} updateSettings={vi.fn()} />)
     })
 
     expect(gridProps).not.toBeNull()
-    for (const key of [
-      'getGateStatus',
-      'onToggleCheck',
-      'onVerifySection',
-      'getOpenFlag',
-      'onAddFlag',
-      'onResolveFlag',
-    ]) {
+    for (const key of ['onToggleCheck', 'onVerifySection', 'onAddFlag', 'onResolveFlag']) {
       expect(key in gridProps!).toBe(false)
     }
+    const [row] = gridProps!.rows as GridRow[]
+    expect(row.gateStates).toEqual([
+      { check: 'plain', openFlag: null, write: null },
+      { check: 'plain', openFlag: null, write: null },
+      { check: 'plain', openFlag: null, write: null },
+    ])
 
     expect(headerProps).not.toBeNull()
-    expect('getRaceCheckState' in headerProps!).toBe(false)
+    const [option] = headerProps!.races as RaceOption[]
+    expect(option.progress).toBeNull()
   })
 
   it('shows why verification is unavailable as visible text, not just a title attribute', async () => {
@@ -307,7 +313,38 @@ describe('AppContent verification wiring (task 11 review, Important-1)', () => {
     expect(toggleGate).toHaveBeenCalledWith(RACE_ID, '42', 2, 2)
   })
 
-  // flag-blocks-done review, Important-1: getRaceCheckState (fed to the race
+  it('reads the check state of each gate with its own live value', async () => {
+    const getStatus = vi.fn(() => 'plain')
+    setupChecks({ available: true, getStatus })
+    await act(async () => {
+      render(<AppContent settings={testSettings} updateSettings={vi.fn()} />)
+    })
+
+    // gates '0 2 50': gate 1 -> 0, gate 2 -> 2, gate 3 -> 50
+    expect(getStatus).toHaveBeenCalledWith(RACE_ID, '42', 1, 0)
+    expect(getStatus).toHaveBeenCalledWith(RACE_ID, '42', 2, 2)
+    expect(getStatus).toHaveBeenCalledWith(RACE_ID, '42', 3, 50)
+  })
+
+  it('submits a penalty from the grid for the bib of the row key, in the selected race', async () => {
+    const setGatePenalty = vi.fn().mockResolvedValue(true)
+    vi.mocked(useScoring).mockReturnValue({
+      setGatePenalty,
+      pendingOperations: new Map(),
+    } as never)
+    await act(async () => {
+      render(<AppContent settings={testSettings} updateSettings={vi.fn()} />)
+    })
+
+    const [row] = gridProps!.rows as GridRow[]
+    await act(async () => {
+      ;(gridProps!.onPenaltySubmit as (key: string, gate: number, value: number) => void)(row.key, 2, 50)
+    })
+
+    expect(setGatePenalty).toHaveBeenCalledWith('42', 2, 50, RACE_ID)
+  })
+
+  // flag-blocks-done review, Important-1: the race options' progress (fed to the race
   // switcher) and footerProgress (fed to the footer bar) are the only path
   // by which the real openFlags reaches either "done" indicator. Nothing
   // above exercised that wiring with a non-zero openFlags - a hardcoded
@@ -324,7 +361,8 @@ describe('AppContent verification wiring (task 11 review, Important-1)', () => {
     })
 
     expect(headerProps).not.toBeNull()
-    expect((headerProps!.getRaceCheckState as (id: string) => unknown)(RACE_ID)).toEqual({
+    const [option] = headerProps!.races as RaceOption[]
+    expect(option.progress).toEqual({
       checked: 3,
       total: 3,
       openFlags: 1,
@@ -336,12 +374,21 @@ describe('AppContent verification wiring (task 11 review, Important-1)', () => {
   // switcher cannot tell apart from "nothing verified yet".
   it('reports a race without loaded results as not loaded rather than as zero progress', async () => {
     setupChecks({ available: true })
+    const unopened = { ...race, raceId: 'race-never-opened', isRunning: false }
+    vi.mocked(useSchedule).mockReturnValue({
+      races: [race, unopened],
+      activeRaces: [race, unopened],
+      runningRace: race,
+      getRaceById: vi.fn((id: string) => [race, unopened].find((r) => r.raceId === id)),
+      isMultiDay: false,
+    } as never)
     await act(async () => {
       render(<AppContent settings={testSettings} updateSettings={vi.fn()} />)
     })
 
     expect(headerProps).not.toBeNull()
-    expect((headerProps!.getRaceCheckState as (id: string) => unknown)('race-never-opened')).toBeNull()
+    const options = headerProps!.races as RaceOption[]
+    expect(options.find((o) => o.id === 'race-never-opened')!.progress).toBe('not-loaded')
   })
 
   it('feeds the real openFlags count into the footer progress bar, not a hardcoded value', async () => {

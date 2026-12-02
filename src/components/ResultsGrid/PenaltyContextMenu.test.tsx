@@ -1,13 +1,10 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { PenaltyContextMenu } from './PenaltyContextMenu'
-import type { FlagEntry } from '../../types/checks'
+import type { FlagView } from '../../view/tabletView'
 
-const openFlag: FlagEntry = {
+const openFlag: FlagView = {
   id: 'f1',
-  bib: '42',
-  gate: 3,
-  createdAt: 't',
   comment: 'c',
   resolved: false,
 }

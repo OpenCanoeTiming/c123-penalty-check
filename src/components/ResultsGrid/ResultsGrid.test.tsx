@@ -1,61 +1,56 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { ResultsGrid } from './ResultsGrid'
-import type { C123ResultRow, C123RaceConfigData } from '../../types/c123server'
 import type { GateGroup } from '../../types/ui'
-import type { GateCheckStatus } from '../../types/checks'
+import type { GateCheckState, GridCourse, GridRow } from '../../view/tabletView'
 
 // jsdom doesn't implement scrollBy - the grid calls it on every focus-position
 // change to keep the focused cell in view.
 HTMLElement.prototype.scrollBy = HTMLElement.prototype.scrollBy || vi.fn()
 
-const raceConfig: C123RaceConfigData = {
-  nrSplits: 0,
-  nrGates: 6,
-  gateConfig: 'NNNNNN',
-  gateCaptions: '1,2,3,4,5,6',
+const course: GridCourse = {
+  gates: [1, 2, 3, 4, 5, 6].map((number) => ({ number, upstream: false })),
 }
 
-function buildRow(overrides: Partial<C123ResultRow> = {}): C123ResultRow {
+function buildRow(
+  overrides: Partial<GridRow> = {},
+  check: GateCheckState = 'plain'
+): GridRow {
   return {
-    rank: 1,
+    key: '42',
     bib: '42',
     name: 'Result Competitor',
-    givenName: 'Result',
-    familyName: 'Competitor',
-    club: 'RC Club',
-    nat: 'SVK',
     startOrder: 5,
-    startTime: '',
-    gates: '0 0 0 2 0 0',
-    pen: 2,
-    time: '95.21',
-    total: '97.21',
-    behind: '',
-    status: undefined,
+    rank: 1,
+    resultText: '95.21s',
+    penaltyText: '+2',
+    gates: [0, 0, 0, 2, 0, 0],
+    disabled: false,
+    gateStates: course.gates.map(() => ({ check, openFlag: null, write: null })),
     ...overrides,
   }
 }
 
-// Gate 4 (index 3) has no value at all - three-char fixed-width blocks with
-// a blank block, same format C123 sends for an unscored gate.
+// Gate 4 (index 3) has no value at all - an unscored gate.
 const rowWithEmptyGate = buildRow({
-  gates: ['  0', '  0', '  0', '   ', '  0', '  2'].join(''),
+  gates: [0, 0, 0, null, 0, 2],
 })
 
 // Gate 1 carries a team-race cumulative value (two boats each penalized:
-// 2 + 50 = 52) - see types/checks.ts. Not 0/2/50, but very much not empty.
+// 2 + 50 = 52). Not 0/2/50, but very much not empty.
 const rowWithTeamValueGate = buildRow({
-  gates: '52 0 0 2 0 0',
+  gates: [52, 0, 0, 2, 0, 0],
 })
 
+// Every gate already verified
+const verifiedRow = buildRow({}, 'verified')
+
 interface RenderGridOptions {
-  onToggleCheck?: (bib: string, gate: number) => void
-  onVerifySection?: (bib: string, gates: number[]) => void
+  onToggleCheck?: (rowKey: string, gate: number) => void
+  onVerifySection?: (rowKey: string, gates: number[]) => void
   activeGateGroup?: GateGroup | null
   allGateGroups?: GateGroup[]
-  rows?: C123ResultRow[]
-  getGateStatus?: (bib: string, gate: number) => GateCheckStatus
+  rows?: GridRow[]
 }
 
 function renderGrid(options: RenderGridOptions = {}) {
@@ -68,21 +63,17 @@ function renderGrid(options: RenderGridOptions = {}) {
     // via sectionGatesFor, which looks the gate up in allGateGroups.
     allGateGroups = activeGateGroup ? [activeGateGroup] : [],
     rows = [buildRow()],
-    getGateStatus,
   } = options
 
   return render(
     <ResultsGrid
       rows={rows}
-      raceConfig={raceConfig}
-      raceId="race-001"
+      course={course}
       activeGateGroup={activeGateGroup}
       allGateGroups={allGateGroups}
-      sortBy="rank"
       onPenaltySubmit={vi.fn()}
       onToggleCheck={onToggleCheck}
       onVerifySection={onVerifySection}
-      getGateStatus={getGateStatus}
     />
   )
 }
@@ -150,8 +141,7 @@ describe('ResultsGrid keyboard verification', () => {
 
   it('still toggles a non-empty gate that is already verified (unverify is the consumer’s call)', () => {
     const onToggleCheck = vi.fn()
-    const getGateStatus = vi.fn().mockReturnValue('verified' as GateCheckStatus)
-    renderGrid({ onToggleCheck, getGateStatus })
+    renderGrid({ onToggleCheck, rows: [verifiedRow] })
 
     fireEvent.click(screen.getAllByRole('gridcell')[0])
     pressKey(' ')
@@ -162,11 +152,10 @@ describe('ResultsGrid keyboard verification', () => {
   it('Shift+Space never falls through to the toggle callback, even on an already-verified gate', () => {
     const onToggleCheck = vi.fn()
     const onVerifySection = vi.fn()
-    const getGateStatus = vi.fn().mockReturnValue('verified' as GateCheckStatus)
     renderGrid({
       onToggleCheck,
       onVerifySection,
-      getGateStatus,
+      rows: [verifiedRow],
       activeGateGroup: { id: 'g1', name: 'A', gates: [1, 2, 3] },
     })
 
@@ -185,11 +174,9 @@ describe('ResultsGrid section boundary click target', () => {
     render(
       <ResultsGrid
         rows={[buildRow()]}
-        raceConfig={raceConfig}
-        raceId="race-001"
+        course={course}
         activeGateGroup={null}
         allGateGroups={[{ id: 'g1', name: 'A', gates: [1, 2, 3] }]}
-        sortBy="rank"
         onPenaltySubmit={onPenaltySubmit}
         onVerifySection={onVerifySection}
       />
@@ -267,11 +254,9 @@ describe('ResultsGrid section boundary click target', () => {
     render(
       <ResultsGrid
         rows={[buildRow()]}
-        raceConfig={raceConfig}
-        raceId="race-001"
+        course={course}
         activeGateGroup={null}
         allGateGroups={[allGatesPseudoGroup, realGroup]}
-        sortBy="rank"
         onPenaltySubmit={vi.fn()}
         onVerifySection={onVerifySection}
       />
@@ -290,11 +275,9 @@ describe('ResultsGrid section boundary click target', () => {
       render(
         <ResultsGrid
           rows={[buildRow()]}
-          raceConfig={raceConfig}
-          raceId="race-001"
+          course={course}
           activeGateGroup={null}
           allGateGroups={[{ id: 'g1', name: 'A', gates: [1, 2, 3] }]}
-          sortBy="rank"
           onPenaltySubmit={onPenaltySubmit}
           onVerifySection={onVerifySection}
         />
@@ -322,7 +305,7 @@ describe('ResultsGrid section boundary click target', () => {
       fireEvent.click(otherCell)
       vi.advanceTimersByTime(400) // past the 300ms multi-tap debounce
 
-      expect(onPenaltySubmit).toHaveBeenCalledWith('42', 5, 0, 'race-001')
+      expect(onPenaltySubmit).toHaveBeenCalledWith('42', 5, 0)
     } finally {
       vi.useRealTimers()
     }
@@ -352,12 +335,11 @@ describe('ResultsGrid empty-gate announcement', () => {
 
 describe('ResultsGrid context menu verify wiring', () => {
   // The context menu's checkStatus/canVerify/onToggleCheck/onVerifySection
-  // props are derived from the grid's own getGateStatus/onToggleCheck/
+  // props are derived from the row's gate states and the grid's onToggleCheck/
   // onVerifySection - the same plumbing the keyboard route already uses -
   // so a right-click reaches the same verify actions as Space/Shift+Space.
   it('shows Un-verify when the clicked cell is already verified', () => {
-    const getGateStatus = vi.fn().mockReturnValue('verified' as GateCheckStatus)
-    renderGrid({ getGateStatus })
+    renderGrid({ rows: [verifiedRow] })
 
     fireEvent.contextMenu(screen.getAllByRole('gridcell')[0])
 
@@ -407,5 +389,56 @@ describe('ResultsGrid context menu verify wiring', () => {
     fireEvent.click(screen.getByText('Verify section'))
 
     expect(onVerifySection).toHaveBeenCalledWith('42', [1, 2, 3])
+  })
+})
+
+describe('ResultsGrid renders the view rows as given', () => {
+  it("shows the row's result and penalty text, and marks upstream gates", () => {
+    render(
+      <ResultsGrid
+        rows={[buildRow({ resultText: '101.10s', penaltyText: '+52' })]}
+        course={{ gates: [{ number: 1, upstream: false }, { number: 2, upstream: true }] }}
+        activeGateGroup={null}
+        allGateGroups={[]}
+        onPenaltySubmit={vi.fn()}
+      />
+    )
+
+    expect(screen.getByText('101.10s')).toBeInTheDocument()
+    expect(screen.getByText('+52')).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Gate 2 (reverse)' })).toBeInTheDocument()
+  })
+
+  it('passes the row key, not the bib, back from a penalty entry', () => {
+    vi.useFakeTimers()
+    try {
+      const onPenaltySubmit = vi.fn()
+      render(
+        <ResultsGrid
+          rows={[buildRow({ key: 'row-a' })]}
+          course={course}
+          activeGateGroup={null}
+          allGateGroups={[]}
+          onPenaltySubmit={onPenaltySubmit}
+        />
+      )
+      const cell = screen.getAllByRole('gridcell')[1]
+      fireEvent.click(cell)
+      fireEvent.click(cell)
+      vi.advanceTimersByTime(400)
+
+      expect(onPenaltySubmit).toHaveBeenCalledWith('row-a', 2, 0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("paints a gate's check state from the row", () => {
+    const row = buildRow()
+    row.gateStates[0] = { check: 'flagged', openFlag: null, write: null }
+    renderGrid({ rows: [row] })
+
+    expect(screen.getAllByRole('gridcell')[0].className).toMatch(/flagged/)
+    expect(screen.getAllByRole('gridcell')[1].className).not.toMatch(/flagged|verified|stale/)
   })
 })

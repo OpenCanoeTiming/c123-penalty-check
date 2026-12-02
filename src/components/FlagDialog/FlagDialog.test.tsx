@@ -1,13 +1,10 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { FlagDialog } from './FlagDialog'
-import type { FlagEntry } from '../../types/checks'
+import type { FlagView } from '../../view/tabletView'
 
-const flag: FlagEntry = {
+const flag: FlagView = {
   id: 'f1',
-  bib: '42',
-  gate: 3,
-  createdAt: 't',
   comment: 'Judge disputes the touch call',
   suggestedValue: 2,
   resolved: false,
