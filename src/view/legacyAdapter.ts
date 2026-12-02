@@ -9,14 +9,19 @@ import type { C123RaceConfigData, C123ResultRow } from '../types/c123server'
 import type { FlagEntry, GateCheckStatus } from '../types/checks'
 import type { ResultsSortOption } from '../types/ui'
 import type { ProcessedRace } from '../hooks/useSchedule'
+import type { PendingOperation } from '../hooks/useScoring'
 import { parseResultsGatesString } from '../utils/gates'
 import type {
   CheckProgressView,
+  ConnectionView,
   FlagView,
   GridCourse,
   GridGateState,
   GridRow,
+  NoGridReason,
   RaceOption,
+  VerificationView,
+  WriteView,
 } from './tabletView'
 
 /** Per-gate verification lookups; omitted when verification is unavailable. */
@@ -139,4 +144,41 @@ export function toRaceOptions(
       progress,
     }
   })
+}
+
+/** What the legacy path knows about the grid's inputs. */
+export interface LegacyGridInputs {
+  connection: ConnectionView
+  raceCount: number
+  raceSelected: boolean
+  rowCount: number
+  courseKnown: boolean
+}
+
+/** Why there is no grid, or null when there is one to show. */
+export function toNoGridReason(inputs: LegacyGridInputs): NoGridReason | null {
+  if (inputs.connection === 'connecting') return 'connecting'
+  if (inputs.connection === 'disconnected' || inputs.connection === 'error') return 'disconnected'
+  if (inputs.raceCount === 0) return 'no-races'
+  if (!inputs.raceSelected) return 'select-race'
+  if (inputs.rowCount === 0) return 'no-competitors'
+  if (!inputs.courseKnown) return 'loading-course'
+  return null
+}
+
+export function toVerificationView(
+  available: boolean,
+  loading: boolean,
+  unavailableReason: { message: string } | null
+): VerificationView {
+  if (available) return { state: 'available' }
+  if (loading) return { state: 'pending' }
+  return {
+    state: 'unavailable',
+    reason: unavailableReason?.message ?? 'This server does not support penalty verification.',
+  }
+}
+
+export function toWriteViews(pending: Map<string, PendingOperation>): WriteView[] {
+  return Array.from(pending.values(), (operation) => ({ id: operation.id }))
 }

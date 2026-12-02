@@ -6,6 +6,8 @@
  * these shapes, and the components only lay them out.
  */
 
+import type { PenaltyValue } from '../types/scoring'
+
 /** Verification state of one gate cell, loudest first. Doubles as its CSS class name. */
 export type GateCheckState = 'flagged' | 'stale' | 'verified' | 'plain'
 
@@ -80,4 +82,66 @@ export interface RaceOption {
    * null when no indicator is shown at all.
    */
   progress: CheckProgressView | 'not-loaded' | null
+}
+
+/** State of the connection to the server. */
+export type ConnectionView = 'disconnected' | 'connecting' | 'connected' | 'error'
+
+/** Why there is no grid to show, in the order these are checked. */
+export type NoGridReason =
+  | 'connecting'
+  | 'disconnected'
+  | 'no-races'
+  | 'select-race'
+  | 'no-competitors'
+  | 'loading-course'
+
+/** The main area: the grid of the selected race, or the reason there is none. */
+export type TabletContent =
+  | { kind: 'grid'; course: GridCourse; rows: GridRow[] }
+  | { kind: 'none'; reason: NoGridReason }
+
+/** Whether verification is available, and why not when it is not. */
+export type VerificationView =
+  | { state: 'available' }
+  | { state: 'pending' }
+  | { state: 'unavailable'; reason: string }
+
+/** One penalty write in flight. Its fields come with the write path. */
+export interface WriteView {
+  id: string
+}
+
+/** Everything the tablet shell renders. */
+export interface TabletView {
+  connection: ConnectionView
+  races: RaceOption[]
+  selectedRaceId: string | null
+  content: TabletContent
+  /** Check progress of the selected race; zeros when there is none. */
+  progress: CheckProgressView
+  writes: WriteView[]
+  verification: VerificationView
+}
+
+/**
+ * Everything the tablet shell can ask for. Grid actions name a row by its
+ * key and act on the selected race; the flag actions carry the race the
+ * dialog was opened in, since a dialog can outlive the selection.
+ */
+export interface TabletActions {
+  selectRace: (raceId: string) => void
+  submitPenalty: (rowKey: string, gate: number, value: PenaltyValue) => void
+  toggleCheck: (rowKey: string, gate: number) => void
+  verifySection: (rowKey: string, gates: number[]) => void
+  /** Resolves to null on success, or to the reason to show the operator. */
+  raiseFlag: (
+    raceId: string,
+    rowKey: string,
+    gate: number,
+    comment: string,
+    suggestedValue?: number | null
+  ) => Promise<string | null>
+  /** Resolves to null on success, or to the reason to show the operator. */
+  resolveFlag: (raceId: string, flagId: string, resolution?: string) => Promise<string | null>
 }
