@@ -148,7 +148,9 @@ npm run build
 npm test
 ```
 
-**Testing with c123-server:** use the player recipe in `../c123-server/CLAUDE.md` ("Testing with recorded data"), or `./scripts/take-screenshots.sh`, which starts both. Behaviour tests for the migration are tier 3 (TEST-ARCHITECTURE §3.3); `tests/mock-ws-server.ts` is retired then (CLIENT-OBLIGATIONS, rendering clients, "Tests").
+**Against the new server (live path):** in `../c123-server`, `node scripts/dev-env.mjs --recording <id> [--speed N]` starts the recording player and the on-site process on free ports and prints the server's HTTP address; stop it with `node scripts/dev-env.mjs --down`. Run the tablet (`npm run dev`, or `npm run build && npm run preview`) and enter that address in Settings → Server. `?source=fixture&fixture=<id>` plays `tests/fixtures/synthetic/<id>.json` instead of a server; commands send nothing there.
+
+**Testing with c123-server (legacy wire):** use the player recipe in `../c123-server/CLAUDE.md` ("Testing with recorded data"), or `./scripts/take-screenshots.sh`, which starts both. Behaviour tests for the migration are tier 3 (TEST-ARCHITECTURE §3.3); `tests/mock-ws-server.ts` is retired then (CLIENT-OBLIGATIONS, rendering clients, "Tests").
 
 ---
 

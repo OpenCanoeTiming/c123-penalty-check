@@ -5,12 +5,18 @@ import type { Clock } from '../clock/clock'
 import { useGateGroups } from '../hooks/useGateGroups'
 import type { Settings } from '../hooks/useSettings'
 import type { Api } from '../transport/api'
+import type { TransportStatus } from '../transport/transport'
 import { TabletShell, type ShellGateGroups } from '../shell/TabletShell'
 import type { TabletPolicy } from './tabletPolicy'
+import type { TabletView } from './tabletView'
 import { useTabletView, type StoreSource } from './useTabletView'
+
+/** What the transport reports; absent for a source that is not the server, such as a fixture. */
+export type TabletLink = { status: TransportStatus; noEvent: boolean }
 
 export interface TabletProviderProps {
   source: StoreSource
+  link?: TabletLink
   /** Where check and flag commands go; without it they send nothing. */
   api?: Api
   policy?: TabletPolicy
@@ -24,8 +30,30 @@ export interface TabletProviderProps {
   openSettingsOnMount?: boolean
 }
 
-export function TabletProvider({ source, api, policy, clock, storage, ...shell }: TabletProviderProps) {
-  const { view, actions } = useTabletView(source, policy, shell.settings.sortBy, api, { clock, storage })
+/**
+ * The view as the connection allows: what is held stays shown while the link is not live, only the
+ * indicator changes (#194 choice 13); with no event configured yet, that is the main area.
+ */
+function linked(view: TabletView, link: TabletLink | undefined): TabletView {
+  if (!link) return view
+  const connection = link.status === 'live' ? 'connected' : link.status === 'stale' ? 'disconnected' : 'connecting'
+  if (link.noEvent) {
+    return {
+      ...view,
+      connection,
+      races: [],
+      selectedRaceId: null,
+      content: { kind: 'none', reason: 'no-event' },
+      progress: { checked: 0, total: 0, openFlags: 0 },
+    }
+  }
+  return link.status === 'live' ? view : { ...view, connection }
+}
+
+export function TabletProvider({ source, link, api, policy, clock, storage, ...shell }: TabletProviderProps) {
+  const derived = useTabletView(source, policy, shell.settings.sortBy, api, { clock, storage })
+  const { actions } = derived
+  const view = linked(derived.view, link)
   const groups = useGateGroups({ raceId: view.selectedRaceId })
   const gateGroups: ShellGateGroups = {
     totalGates: view.content.kind === 'grid' ? view.content.course.gates.length : null,

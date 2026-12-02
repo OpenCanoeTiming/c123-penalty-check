@@ -363,6 +363,22 @@ export function TabletShell({
             )
           case 'no-competitors':
             return <EmptyState variant="no-competitors" />
+          case 'no-event':
+            return (
+              <EmptyState
+                variant="no-races"
+                title="No event configured yet"
+                message="The timing server has no event yet. The races appear once one is set up."
+              />
+            )
+          case 'no-course':
+            return (
+              <EmptyState
+                variant="no-races"
+                title="No course configured"
+                message="This race has no course with gates configured in the timing system."
+              />
+            )
         }
       })()}
     </Layout>

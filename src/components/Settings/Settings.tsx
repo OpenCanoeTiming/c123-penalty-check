@@ -390,24 +390,6 @@ export function Settings({
                 </div>
               </div>
             )}
-
-            <div className="form-group">
-              <label htmlFor="client-id" className="form-label">
-                Client ID
-              </label>
-              <Input
-                id="client-id"
-                type="text"
-                value={settings.clientId ?? 'c123-penalty-check'}
-                onChange={(e) => onSettingsChange({ clientId: e.target.value })}
-                placeholder="c123-penalty-check"
-                data-testid="settings-client-id"
-              />
-              <p className="form-hint">
-                Identifier sent to server to distinguish this client from others.
-                Use unique names like "penalty-1", "penalty-finish", etc.
-              </p>
-            </div>
           </div>
         )}
       </Tabs>

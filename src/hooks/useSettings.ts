@@ -21,8 +21,8 @@ export interface Settings {
   serverUrl: string
   /** History of previously used server URLs */
   serverHistory: string[]
-  /** Client identifier sent to server (for distinguishing multiple scoring clients) */
-  clientId: string
+  /** Read only by the legacy container until it is deleted (#192); the new API has no client channel (#194 choice 12). */
+  clientId?: string
   /** Theme mode: auto (system), light, or dark */
   theme: ThemeMode
   /** Sort option for results grid */
@@ -32,7 +32,6 @@ export interface Settings {
 const DEFAULT_SETTINGS: Settings = {
   serverUrl: DEFAULT_SERVER_URL,
   serverHistory: [],
-  clientId: 'c123-penalty-check',
   theme: 'auto',
   sortBy: 'startOrder',
 }
