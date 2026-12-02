@@ -24,6 +24,8 @@ import type { GateGroup } from '../../types/ui'
 import type { PenaltyValue } from '../../types/scoring'
 import { NOT_WRITABLE_TEXTS } from '../../view/labels'
 import type { FlagView, GateCheckState, GateWriteState, GridCourse, GridRow } from '../../view/tabletView'
+import { useClock } from '../../clock/clockContext'
+import type { TimerHandle } from '../../clock/clock'
 import { useFocusNavigation, useKeyboardInput, useMultiTap } from '../../hooks'
 import { sectionGatesFor } from '../../utils'
 import { PenaltyContextMenu } from './PenaltyContextMenu'
@@ -282,8 +284,9 @@ export function ResultsGrid({
   // a dropped keystroke
   const [announcement, setAnnouncement] = useState('')
 
+  const clock = useClock()
   // Long press timer ref
-  const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const longPressTimer = useRef<TimerHandle | null>(null)
   const longPressTriggered = useRef(false)
 
   // Filter gate groups (exclude 'all' group)
@@ -574,10 +577,10 @@ export function ResultsGrid({
   // Clear long press timer
   const clearLongPress = useCallback(() => {
     if (longPressTimer.current) {
-      clearTimeout(longPressTimer.current)
+      clock.clearTimeout(longPressTimer.current)
       longPressTimer.current = null
     }
-  }, [])
+  }, [clock])
 
   // Long press / right-click opens context menu
   const openContextMenu = useCallback(
@@ -595,11 +598,11 @@ export function ResultsGrid({
       if (e.button !== 0) return // Only left button
       clearLongPress()
       longPressTriggered.current = false
-      longPressTimer.current = setTimeout(() => {
+      longPressTimer.current = clock.setTimeout(() => {
         openContextMenu(rowIndex, colIndex, e.clientX, e.clientY)
       }, LONG_PRESS_DURATION)
     },
-    [clearLongPress, openContextMenu]
+    [clearLongPress, openContextMenu, clock]
   )
 
   // Mouse up - clear long press timer
@@ -618,11 +621,11 @@ export function ResultsGrid({
       clearLongPress()
       longPressTriggered.current = false
       const touch = e.touches[0]
-      longPressTimer.current = setTimeout(() => {
+      longPressTimer.current = clock.setTimeout(() => {
         openContextMenu(rowIndex, colIndex, touch.clientX, touch.clientY)
       }, LONG_PRESS_DURATION)
     },
-    [clearLongPress, openContextMenu]
+    [clearLongPress, openContextMenu, clock]
   )
 
   // Touch end - clear long press timer

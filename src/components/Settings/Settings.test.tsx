@@ -1,6 +1,9 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { Settings, type SettingsProps } from './Settings'
+import { ClockProvider } from '../../clock/clockContext'
+import { createFakeClock } from '../../clock/fakeClock'
+import { act } from '@testing-library/react'
 
 function renderSettings(overrides: Partial<SettingsProps> = {}) {
   const props: SettingsProps = {
@@ -102,5 +105,30 @@ describe('Settings', () => {
     renderSettings()
     fireEvent.click(screen.getByRole('tab', { name: 'Server' }))
     expect(screen.queryByLabelText('Client ID')).not.toBeInTheDocument()
+  })
+})
+
+describe('Settings test connection on the Clock', () => {
+  it('shows Testing for 2000 ms after Test Connection and not longer', () => {
+    const clock = createFakeClock(0)
+    render(
+      <ClockProvider clock={clock}>
+        <Settings
+          settings={{ serverUrl: 'ws://127.0.0.1:27123/ws', serverHistory: [], theme: 'auto', sortBy: 'startOrder' }}
+          onSettingsChange={vi.fn()}
+          connectionState="connected"
+          onTestConnection={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </ClockProvider>
+    )
+    fireEvent.click(screen.getByRole('tab', { name: 'Server' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Test Connection' }))
+    expect(screen.getByText('Testing...')).toBeInTheDocument()
+
+    act(() => clock.advance(1999))
+    expect(screen.getByText('Testing...')).toBeInTheDocument()
+    act(() => clock.advance(1))
+    expect(screen.queryByText('Testing...')).not.toBeInTheDocument()
   })
 })

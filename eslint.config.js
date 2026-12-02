@@ -6,6 +6,15 @@ import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 import eslintConfigPrettier from 'eslint-config-prettier'
 
+const TIMER_GLOBALS = [
+  'setTimeout',
+  'setInterval',
+  'requestAnimationFrame',
+  'clearTimeout',
+  'clearInterval',
+  'cancelAnimationFrame',
+]
+
 export default defineConfig([
   globalIgnores(['dist']),
   {
@@ -22,15 +31,14 @@ export default defineConfig([
     },
   },
   {
-    // TEST-ARCHITECTURE §5: in the new folders, time is read only through the injected Clock; only
-    // src/clock calls the real timers. The existing folders join in #188.
-    files: [
-      'src/{store,fixture,transport,view,commands,write,shell,live}/**/*.{ts,tsx}',
-    ],
+    // TEST-ARCHITECTURE §5: time is read only through the injected Clock; only src/clock calls the
+    // real timers.
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/clock/**'],
     rules: {
       'no-restricted-globals': [
         'error',
-        ...['setTimeout', 'setInterval', 'requestAnimationFrame'].map(
+        ...TIMER_GLOBALS.map(
           (name) => ({
             name,
             message: 'Use the injected Clock (src/clock), not the real timer.',
@@ -50,7 +58,7 @@ export default defineConfig([
           message: 'Use Clock.now() (src/clock).',
         },
         ...['window', 'globalThis', 'self'].flatMap((object) =>
-          ['setTimeout', 'setInterval', 'requestAnimationFrame'].map(
+          TIMER_GLOBALS.map(
             (property) => ({
               object,
               property,
@@ -59,6 +67,24 @@ export default defineConfig([
             })
           )
         ),
+      ],
+      'no-restricted-syntax': [
+        'error',
+        {
+          // window.performance.now(), globalThis.Date.now()
+          selector:
+            "MemberExpression[property.name='now'][object.type='MemberExpression'][object.property.name=/^(performance|Date)$/]",
+          message: 'Use Clock.now() (src/clock).',
+        },
+        {
+          selector:
+            "CallExpression[callee.object.name='AbortSignal'][callee.property.name='timeout']",
+          message: 'Use the injected Clock (src/clock) and abort from its timer.',
+        },
+        {
+          selector: "NewExpression[callee.name='Date'][arguments.length=0]",
+          message: 'Use Clock.now() (src/clock).',
+        },
       ],
     },
   },

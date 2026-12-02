@@ -6,6 +6,7 @@
  * Supports overlapping groups (e.g., judge 1: 1-4, judge 2: 5-8, helper: 4-6).
  */
 
+import type { Clock } from '../clock/clock'
 import type { GateGroup } from './ui'
 import { ALL_GATES_GROUP } from './ui'
 
@@ -174,20 +175,21 @@ export function isGateInGroup(gateNumber: number, group: GateGroup): boolean {
 /**
  * Generate a unique ID for a new gate group
  */
-export function generateGroupId(): string {
-  return `group-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`
+export function generateGroupId(clock: Clock): string {
+  return `group-${clock.now()}-${Math.random().toString(36).substring(2, 9)}`
 }
 
 /**
  * Create a new gate group with default values
  */
 export function createGateGroup(
+  clock: Clock,
   name: string,
   gates: number[],
   color?: string
 ): GateGroup {
   return {
-    id: generateGroupId(),
+    id: generateGroupId(clock),
     name,
     gates: [...gates].sort((a, b) => a - b),
     color,

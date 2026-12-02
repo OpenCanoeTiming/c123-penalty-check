@@ -394,7 +394,6 @@ describe('the list in the shell', () => {
   const settings: Settings = {
     serverUrl: 'ws://localhost:27123/ws',
     serverHistory: [],
-    clientId: 'test-client',
     theme: 'auto',
     sortBy: 'startOrder',
   }

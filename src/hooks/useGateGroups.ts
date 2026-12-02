@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useClock } from '../clock/clockContext'
 import type { GateGroup } from '../types/ui'
 import { ALL_GATES_GROUP } from '../types/ui'
 import {
@@ -100,6 +101,7 @@ export function useGateGroups(options: UseGateGroupsOptions = {}): UseGateGroups
     raceId = null,
     storageKeyPrefix = 'c123-penalty-check-gate-groups',
   } = options
+  const clock = useClock()
 
   // Storage key based on race ID
   const storageKey = useMemo(
@@ -146,6 +148,7 @@ export function useGateGroups(options: UseGateGroupsOptions = {}): UseGateGroups
   const addGroup = useCallback(
     (name: string, gates: number[], color?: string): GateGroup => {
       const newGroup = createGateGroup(
+        clock,
         name,
         gates,
         color ?? getNextGroupColor(config.groups)
@@ -158,7 +161,7 @@ export function useGateGroups(options: UseGateGroupsOptions = {}): UseGateGroups
 
       return newGroup
     },
-    [config.groups]
+    [config.groups, clock]
   )
 
   const updateGroup = useCallback(

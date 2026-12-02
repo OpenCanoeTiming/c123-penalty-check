@@ -7,6 +7,8 @@
  */
 
 import { useState, useEffect, useRef } from 'react'
+import { useClock } from '../clock/clockContext'
+import type { Clock, TimerHandle } from '../clock/clock'
 import { discoverC123Server, getWebSocketUrl } from '../services/discovery-client'
 
 const DEFAULT_SERVER_URL = 'ws://localhost:27123/ws'
@@ -35,6 +37,7 @@ interface UseServerDiscoveryOptions {
  * so the app uses existing settings.
  */
 export function useServerDiscovery({ serverUrl }: UseServerDiscoveryOptions): DiscoveryState {
+  const clock = useClock()
   const [state, setState] = useState<DiscoveryState>(() => {
     // Skip discovery if user has a non-default URL configured
     if (serverUrl !== DEFAULT_SERVER_URL) {
@@ -54,7 +57,7 @@ export function useServerDiscovery({ serverUrl }: UseServerDiscoveryOptions): Di
 
     let cancelled = false
 
-    discoveryRef.current ??= discoverWithTimeout()
+    discoveryRef.current ??= discoverWithTimeout(clock)
 
     discoveryRef.current.then((result) => {
       if (cancelled) return
@@ -78,21 +81,21 @@ export function useServerDiscovery({ serverUrl }: UseServerDiscoveryOptions): Di
     return () => {
       cancelled = true
     }
-  }, [serverUrl])
+  }, [serverUrl, clock])
 
   return state
 }
 
 /** Races discovery against the overall timeout, clearing the timer once settled. */
-async function discoverWithTimeout(): Promise<string | null> {
-  let timer: ReturnType<typeof setTimeout> | undefined
+async function discoverWithTimeout(clock: Clock): Promise<string | null> {
+  let timer: TimerHandle | undefined
   const timeoutPromise = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), DISCOVERY_TIMEOUT_MS)
+    timer = clock.setTimeout(() => resolve(null), DISCOVERY_TIMEOUT_MS)
   })
 
   try {
-    return await Promise.race([discoverC123Server(), timeoutPromise])
+    return await Promise.race([discoverC123Server(clock), timeoutPromise])
   } finally {
-    clearTimeout(timer)
+    if (timer !== undefined) clock.clearTimeout(timer)
   }
 }

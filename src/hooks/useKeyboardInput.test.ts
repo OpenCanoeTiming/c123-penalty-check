@@ -1,6 +1,17 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { renderHook, act } from '@testing-library/react'
+import { createElement, type ReactNode } from 'react'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { renderHook as renderHookPlain, act } from '@testing-library/react'
+import { ClockProvider } from '../clock/clockContext'
+import { createFakeClock, type FakeClock } from '../clock/fakeClock'
 import { useKeyboardInput } from './useKeyboardInput'
+
+let clock: FakeClock
+
+function renderHook<T>(callback: () => T) {
+  return renderHookPlain(callback, {
+    wrapper: ({ children }: { children: ReactNode }) => createElement(ClockProvider, { clock, children }),
+  })
+}
 
 // =============================================================================
 // Helper Functions
@@ -27,11 +38,7 @@ function createKeyboardEvent(
 
 describe('useKeyboardInput', () => {
   beforeEach(() => {
-    vi.useFakeTimers()
-  })
-
-  afterEach(() => {
-    vi.useRealTimers()
+    clock = createFakeClock(0)
   })
 
   describe('initial state', () => {
@@ -117,9 +124,14 @@ describe('useKeyboardInput', () => {
 
       expect(onPenaltyInput).not.toHaveBeenCalled()
 
-      // Advance time past the delay (300ms)
       act(() => {
-        vi.advanceTimersByTime(300)
+        clock.advance(299)
+      })
+      expect(onPenaltyInput).not.toHaveBeenCalled()
+
+      // The delay is 300ms
+      act(() => {
+        clock.advance(1)
       })
 
       expect(onPenaltyInput).toHaveBeenCalledWith(50)
@@ -161,7 +173,7 @@ describe('useKeyboardInput', () => {
 
       // Advance time - should NOT submit 50
       act(() => {
-        vi.advanceTimersByTime(300)
+        clock.advance(300)
       })
 
       expect(onPenaltyInput).toHaveBeenCalledTimes(1)
@@ -184,7 +196,7 @@ describe('useKeyboardInput', () => {
 
       act(() => {
         result.current.handleKeyDown(createKeyboardEvent('Numpad5'))
-        vi.advanceTimersByTime(300)
+        clock.advance(300)
       })
       expect(onPenaltyInput).toHaveBeenCalledWith(50)
     })
@@ -261,7 +273,7 @@ describe('useKeyboardInput', () => {
 
       // Advance time - 50 should NOT be submitted
       act(() => {
-        vi.advanceTimersByTime(300)
+        clock.advance(300)
       })
 
       expect(onPenaltyInput).not.toHaveBeenCalled()
@@ -407,22 +419,17 @@ describe('useKeyboardInput', () => {
   })
 
   describe('cleanup', () => {
-    it('clears timeout on unmount', () => {
-      const clearTimeoutSpy = vi.spyOn(global, 'clearTimeout')
-      const { result, unmount } = renderHook(() => useKeyboardInput())
+    it('does not submit a pending 5 after unmount', () => {
+      const onPenaltyInput = vi.fn()
+      const { result, unmount } = renderHook(() => useKeyboardInput({ onPenaltyInput }))
 
-      // Press 5 to start a timeout
       act(() => {
         result.current.handleKeyDown(createKeyboardEvent('5'))
       })
-
-      // Unmount before timeout completes
       unmount()
+      clock.advance(1000)
 
-      // clearTimeout should have been called
-      expect(clearTimeoutSpy).toHaveBeenCalled()
-
-      clearTimeoutSpy.mockRestore()
+      expect(onPenaltyInput).not.toHaveBeenCalled()
     })
   })
 

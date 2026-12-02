@@ -19,7 +19,6 @@ const REMEMBERED = 'c123-penalty-check-selected-race'
 const settings: Settings = {
   serverUrl: 'ws://localhost:27123/ws',
   serverHistory: [],
-  clientId: 'test-client',
   theme: 'auto',
   sortBy: 'startOrder',
 }

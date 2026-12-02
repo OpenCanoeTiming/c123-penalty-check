@@ -5,6 +5,7 @@
  */
 
 import { useEffect, useRef } from 'react'
+import { useClock } from '../../clock/clockContext'
 import type { PenaltyValue } from '../../types/scoring'
 import type { FlagView, GateCheckState } from '../../view/tabletView'
 import styles from './PenaltyContextMenu.module.css'
@@ -66,6 +67,7 @@ export function PenaltyContextMenu({
   onResolveFlag,
 }: PenaltyContextMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null)
+  const clock = useClock()
 
   // Close on click outside
   useEffect(() => {
@@ -82,17 +84,17 @@ export function PenaltyContextMenu({
     }
 
     // Add listeners after a small delay to prevent immediate close
-    const timer = setTimeout(() => {
+    const timer = clock.setTimeout(() => {
       document.addEventListener('mousedown', handleClickOutside)
       document.addEventListener('keydown', handleKeyDown)
     }, 10)
 
     return () => {
-      clearTimeout(timer)
+      clock.clearTimeout(timer)
       document.removeEventListener('mousedown', handleClickOutside)
       document.removeEventListener('keydown', handleKeyDown)
     }
-  }, [onClose])
+  }, [onClose, clock])
 
   // Adjust position to keep menu in viewport
   useEffect(() => {

@@ -1,4 +1,6 @@
 import { useCallback, useState, useRef, useEffect } from 'react'
+import { useClock } from '../clock/clockContext'
+import type { TimerHandle } from '../clock/clock'
 
 /**
  * Penalty values supported by C123
@@ -67,20 +69,21 @@ export function useKeyboardInput(
     enabled = true,
   } = options
 
+  const clock = useClock()
   const [pendingValue, setPendingValue] = useState<PenaltyValue | null>(null)
 
   // Track pending "5" input waiting for possible "0"
   const pendingFiveRef = useRef<boolean>(false)
-  const fiveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const fiveTimeoutRef = useRef<TimerHandle | null>(null)
 
   // Clear timeout on unmount
   useEffect(() => {
     return () => {
       if (fiveTimeoutRef.current) {
-        clearTimeout(fiveTimeoutRef.current)
+        clock.clearTimeout(fiveTimeoutRef.current)
       }
     }
-  }, [])
+  }, [clock])
 
   const clearPendingValue = useCallback(() => {
     setPendingValue(null)
@@ -89,12 +92,12 @@ export function useKeyboardInput(
   const submitFifty = useCallback(() => {
     pendingFiveRef.current = false
     if (fiveTimeoutRef.current) {
-      clearTimeout(fiveTimeoutRef.current)
+      clock.clearTimeout(fiveTimeoutRef.current)
       fiveTimeoutRef.current = null
     }
     setPendingValue(50)
     onPenaltyInput?.(50)
-  }, [onPenaltyInput])
+  }, [onPenaltyInput, clock])
 
   const handleKeyDown = useCallback(
     (event: KeyboardEvent | React.KeyboardEvent): boolean => {
@@ -126,7 +129,7 @@ export function useKeyboardInput(
         if (pendingFiveRef.current) {
           pendingFiveRef.current = false
           if (fiveTimeoutRef.current) {
-            clearTimeout(fiveTimeoutRef.current)
+            clock.clearTimeout(fiveTimeoutRef.current)
             fiveTimeoutRef.current = null
           }
         }
@@ -151,7 +154,7 @@ export function useKeyboardInput(
         setPendingValue(50) // Show 50 immediately as preview
 
         // After delay, submit 50 if no "0" was pressed
-        fiveTimeoutRef.current = setTimeout(() => {
+        fiveTimeoutRef.current = clock.setTimeout(() => {
           if (pendingFiveRef.current) {
             submitFifty()
           }
@@ -181,7 +184,7 @@ export function useKeyboardInput(
         if (pendingFiveRef.current) {
           pendingFiveRef.current = false
           if (fiveTimeoutRef.current) {
-            clearTimeout(fiveTimeoutRef.current)
+            clock.clearTimeout(fiveTimeoutRef.current)
             fiveTimeoutRef.current = null
           }
         }
@@ -208,6 +211,7 @@ export function useKeyboardInput(
       onHelp,
       clearPendingValue,
       submitFifty,
+      clock,
     ]
   )
 
