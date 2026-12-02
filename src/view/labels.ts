@@ -4,6 +4,7 @@
  */
 import type { PairRole } from '@opencanoetiming/c123-contract'
 import type { PenaltyFailure } from '../commands/penalty'
+import type { NotWritableReason } from '../write/writable'
 
 /** The run of a pair, from `Phase.pair.role`. */
 export const RUN_LABELS: Record<PairRole['role'], string> = {
@@ -67,4 +68,12 @@ export const REFUSAL_LABELS: Record<PenaltyFailure, string> = {
   'validation-failed': 'the server refused the value',
   'no-answer': 'no answer from the server; it may not have been sent',
   'unexpected-response': 'unexpected answer from the server',
+}
+
+/** Why a row takes no penalty write (CONTRACTS §2.5, §7.1; #194 choice 8). */
+export const NOT_WRITABLE_TEXTS: Record<NotWritableReason, string> = {
+  'run-open': 'run still open',
+  'not-finished': 'not finished',
+  'team-boat': 'team boat: correct in Canoe123',
+  'no-course': 'no course',
 }

@@ -179,6 +179,23 @@ describe('PenaltyContextMenu structure', () => {
     expect(screen.getByText('Clear (0)')).toBeInTheDocument()
     expect(screen.getByText('Touch (2s)')).toBeInTheDocument()
     expect(screen.getByText('Missed (50s)')).toBeInTheDocument()
-    expect(screen.getByText('Delete')).toBeInTheDocument()
+    expect(screen.queryByText('Delete')).not.toBeInTheDocument()
+  })
+})
+
+describe('PenaltyContextMenu on a read-only row', () => {
+  it('disables the penalty entries, names the reason, and keeps the check and flag entries', () => {
+    const onSelect = vi.fn()
+    render(<PenaltyContextMenu {...base} onSelect={onSelect} readOnlyReason="run still open" />)
+
+    for (const label of ['Clear (0)', 'Touch (2s)', 'Missed (50s)']) {
+      const item = screen.getByText(label).closest('button')!
+      expect(item).toBeDisabled()
+      fireEvent.click(item)
+    }
+    expect(onSelect).not.toHaveBeenCalled()
+    expect(screen.getByText('run still open')).toBeInTheDocument()
+    expect(screen.getByText('Verify gate').closest('button')).toBeEnabled()
+    expect(screen.getByText('Add flag…').closest('button')).toBeEnabled()
   })
 })

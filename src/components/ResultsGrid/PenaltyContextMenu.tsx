@@ -24,6 +24,8 @@ export interface PenaltyContextMenuProps {
   checkStatus: GateCheckState
   /** Whether this gate has a value to verify against - false on an empty gate */
   canVerify: boolean
+  /** Why the row takes no penalty write; null when it does. Disables the penalty entries. */
+  readOnlyReason?: string | null
   /** The gate's open flag, or null if it has none. A resolved flag does not count. */
   openFlag: FlagView | null
   /** Toggle verification of this gate (Space) */
@@ -46,7 +48,6 @@ const MENU_OPTIONS: MenuOption[] = [
   { value: 0, label: 'Clear (0)', shortcut: '0' },
   { value: 2, label: 'Touch (2s)', shortcut: '2' },
   { value: 50, label: 'Missed (50s)', shortcut: '5' },
-  { value: null, label: 'Delete', shortcut: 'Del' },
 ]
 
 export function PenaltyContextMenu({
@@ -58,6 +59,7 @@ export function PenaltyContextMenu({
   checkStatus,
   canVerify,
   openFlag,
+  readOnlyReason = null,
   onToggleCheck,
   onVerifySection,
   onAddFlag,
@@ -145,6 +147,7 @@ export function PenaltyContextMenu({
             key={option.label}
             className={`${styles.menuItem} ${isActive ? styles.menuItemActive : ''}`}
             onClick={() => handleSelect(option.value)}
+            disabled={readOnlyReason !== null}
             role="menuitem"
           >
             <span className={styles.menuItemLabel}>{option.label}</span>
@@ -152,6 +155,12 @@ export function PenaltyContextMenu({
           </button>
         )
       })}
+
+      {readOnlyReason !== null && (
+        <div className={styles.note} role="note">
+          {readOnlyReason}
+        </div>
+      )}
 
       <div className={styles.separator} role="separator" />
 
