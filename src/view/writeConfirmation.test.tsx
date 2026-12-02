@@ -174,6 +174,7 @@ describe('pending', () => {
     ])
     expect(again.init?.headers?.['Idempotency-Key']).toEqual(expect.any(String))
     expect(again.init?.headers?.['Idempotency-Key']).not.toBe(first.init?.headers?.['Idempotency-Key'])
+    expect(m.view().writes.map((w) => w.id)).not.toContain(pending.id) // the old entry leaves the list
 
     const m2 = mountHook('slalom-k1m-write-stays-pending')
     await submitAccepted(m2)
