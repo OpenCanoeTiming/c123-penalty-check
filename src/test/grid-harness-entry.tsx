@@ -14,6 +14,7 @@ import { createRoot } from 'react-dom/client'
 import { ResultsGrid } from '../components/ResultsGrid/ResultsGrid'
 import type { C123ResultRow, C123RaceConfigData } from '../types/c123server'
 import type { GateGroup } from '../types/ui'
+import { toGridCourse, toGridRows } from '../view/legacyAdapter'
 import '@opencanoetiming/timing-design-system/src/tokens/index.css'
 import '@opencanoetiming/timing-design-system/src/css/index.css'
 import '../index.css'
@@ -60,12 +61,10 @@ const rows: C123ResultRow[] = [
 const root = document.getElementById('root')!
 createRoot(root).render(
   <ResultsGrid
-    rows={rows}
-    raceConfig={raceConfig}
-    raceId="race-001"
+    rows={toGridRows(rows, 'bib', raceConfig.nrGates)}
+    course={toGridCourse(raceConfig)}
     activeGateGroup={null}
     allGateGroups={allGateGroups}
-    sortBy="bib"
     onPenaltySubmit={() => {}}
   />
 )
