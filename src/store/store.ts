@@ -172,7 +172,10 @@ export function applyMessage(state: StoreState, msg: WsMessage): StoreState {
     case 'write.updated':
       return putWrite(state, msg.write)
     case 'attempt.deleted':
-      return removeAttempts(state, (a) => a.attemptId === msg.attemptId)
+      return removeStandingEntries(
+        removeAttempts(state, (a) => a.attemptId === msg.attemptId),
+        state.attempts[msg.attemptId]
+      )
     case 'phase.deleted':
       return removePhase(state, msg.phaseId)
     case 'scope.replaced':
@@ -190,6 +193,25 @@ function standingPhases(s: Standing): string[] {
   return s.scope.kind === 'pair' ? [s.scope.firstPhaseId, s.scope.secondPhaseId] : [s.scope.phaseId]
 }
 
+/** The Phase whose Attempts feed a Standing: a `pair`'s second run (§5). */
+function ownPhase(s: Standing): string {
+  return s.scope.kind === 'pair' ? s.scope.secondPhaseId : s.scope.phaseId
+}
+
+// `attempt.deleted` also removes the Attempt's standing entries (§7.2): its known Entry from the
+// Standings of its own Phase. The unit's `standing.updated` follows; an Entry not known removes nothing.
+function removeStandingEntries(state: StoreState, removed: Attempt | undefined): StoreState {
+  if (!removed || removed.entry.state !== 'known') return state
+  const { entryId } = removed.entry.value
+  const holds = (s: Standing) => ownPhase(s) === removed.phaseId && s.entries.some((e) => e.entryId === entryId)
+  if (!Object.values(state.standings).some(holds)) return state
+  const standings: Record<string, Standing> = {}
+  for (const [key, s] of Object.entries(state.standings)) {
+    standings[key] = holds(s) ? { ...s, entries: s.entries.filter((e) => e.entryId !== entryId) } : s
+  }
+  return { ...state, standings }
+}
+
 function omit<T>(items: Readonly<Record<string, T>>, drop: (item: T) => boolean): Record<string, T> {
   const out: Record<string, T> = {}
   for (const [key, item] of Object.entries(items)) if (!drop(item)) out[key] = item
@@ -198,7 +220,7 @@ function omit<T>(items: Readonly<Record<string, T>>, drop: (item: T) => boolean)
 
 // A removed Attempt leaves with its checks and flags; the server keeps them and sends no
 // `check.updated`, and they come back by push if the Attempt does (§2.10, §7.2, §9.12). Its Entry and
-// its write requests stay. Its standing entries leave by the `standing.updated` the unit carries.
+// its write requests stay.
 function removeAttempts(state: StoreState, drop: (a: Attempt) => boolean): StoreState {
   const gone = new Set(Object.values(state.attempts).filter(drop).map((a) => a.attemptId))
   if (gone.size === 0) return state
