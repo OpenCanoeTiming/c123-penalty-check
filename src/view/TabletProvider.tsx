@@ -1,7 +1,8 @@
 /**
- * Mounts the tablet shell on a store source: the view-model path that replaces the legacy container.
+ * Mounts the tablet shell on a store source: the view-model path.
  */
 import type { Clock } from '../clock/clock'
+import { ClockProvider } from '../clock/clockContext'
 import { useGateGroups } from '../hooks/useGateGroups'
 import type { Settings } from '../hooks/useSettings'
 import type { Api } from '../transport/api'
@@ -20,7 +21,7 @@ export interface TabletProviderProps {
   /** Where check and flag commands go; without it they send nothing. */
   api?: Api
   policy?: TabletPolicy
-  /** The Clock a pending write ages on; the real one by default. */
+  /** The Clock a pending write ages on and every timing site below runs on; the real one by default. */
   clock?: Clock
   /** Where this tablet's unresolved writes are kept; local storage by default. */
   storage?: Pick<Storage, 'getItem' | 'setItem'>
@@ -66,5 +67,6 @@ export function TabletProvider({ source, link, api, policy, clock, storage, ...s
     update: groups.updateGroup,
     remove: groups.removeGroup,
   }
-  return <TabletShell view={view} actions={actions} gateGroups={gateGroups} {...shell} />
+  const tablet = <TabletShell view={view} actions={actions} gateGroups={gateGroups} {...shell} />
+  return clock ? <ClockProvider clock={clock}>{tablet}</ClockProvider> : tablet
 }

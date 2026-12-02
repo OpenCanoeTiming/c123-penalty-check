@@ -16,26 +16,25 @@ Reimplementation of the existing C123 terminal. Reasons:
 
 ## Architecture
 
-The application runs as a **pure frontend solution** (React + TypeScript) and communicates with **c123-server** as backend:
+The application runs as a **pure frontend solution** (React + TypeScript) and communicates with **c123-server** as backend, on the server's on-site contract (c123-server `docs/arch/CONTRACTS.md` §7):
 
 ```
 c123-penalty-check (this project)
     │
-    ├─► WebSocket ws://server:27123/ws  (reading real-time data)
-    │     - OnCourse, Results, RaceConfig, Schedule
+    ├─► REST  http://server:27123/api/...   (hydration, then the writes below)
+    ├─► WebSocket ws://server:27123/ws       (live updates, every message carries seq)
     │
-    └─► REST API http://server:27123/api/c123/*  (writing)
-          - POST /api/c123/scoring
-          - POST /api/c123/remove-from-course
-          - POST /api/c123/timing
+    └─► writes
+          - POST /api/attempts/{phaseId}/{bib}/penalty   (the one write to the timing data)
+          - PUT/DELETE .../checks/{gate}, POST .../flags, POST /api/flags/{flagId}/resolution
 ```
 
 **Why c123-server?**
 - Browser cannot communicate directly with C123 (TCP:27333)
-- c123-server already has implemented Write API for sending penalties
-- Shared infrastructure with scoreboard
+- c123-server reads and interprets the upstream data, sends the penalty and keeps the checks and flags
+- Shared infrastructure with the scoreboard
 
-**Reference:** Connection analogous to `c123-scoreboard` - see `../c123-scoreboard/src/types/c123server.ts`
+**Principle:** the tablet shows what the server delivers and never interprets it: no gate-string parsing, no merge of sources, no finish detection, no staleness rule of its own.
 
 ---
 
@@ -45,7 +44,7 @@ c123-penalty-check (this project)
 
 - Display active races based on state (Schedule), indication of active race
 - Competitor grid showing: who will race, who is racing, who finished, penalty status
-- Updates according to race and course settings (RaceConfig - gate types N/R differentiation)
+- Updates as the server pushes them; the course's gates come from the server
 
 ### Penalty Editing
 
@@ -54,18 +53,17 @@ c123-penalty-check (this project)
 - Input without unnecessary clicking
 - Penalties match race type (0 = clean, 2 = touch, 50 = missed)
 - Very clear navigation - always see which competitor and which gate being edited
-- **Submission:** REST API `POST /api/c123/scoring`
+- **Submission:** `POST /api/attempts/{phaseId}/{bib}/penalty` with an `Idempotency-Key`; the correction is shown pending until the server confirms it (confirmed, mismatched or superseded). Only a finished, closed run of a single boat takes a write; a team boat and Kayak Cross are read-only
 
 ### Protocol Verification
 
 - Per-gate verification against the paper protocol - `Space` toggles a gate between plain and verified; `Shift+Space` (or tapping a section's boundary handle) verifies every gate in its group at once
 - Four cell states, most prominent signal first: **flagged** > **stale** > **verified** > **plain**
-  - **Stale** - a verified gate whose live value has since drifted from what was checked (e.g. corrected on the original C123 terminal instead of this app) - re-entering the correct value through this app re-verifies it automatically, no extra keystroke
+  - **Stale** - the server marks a verified gate stale when its value has changed since the check (e.g. corrected in Canoe123); the tablet only shows it and re-verifies on the judge's command
   - **Flagged** - an open review flag (a *podnět*) raised on a gate, with an optional suggested value and comment; stays visible even on a DNS/DNF/DSQ row, since a flag is often the dispute over the removal itself
-- Verification state is per-event, stored server-side (`c123-server`'s Penalty Checks API) and broadcast live over WebSocket - a gate verified on one tablet appears verified on every other tablet and survives a page reload
+- Verification state is per-event, stored server-side and broadcast live over WebSocket - a gate verified on one tablet appears verified on every other tablet and survives a page reload
 - Right-click / long-press context menu mirrors the keyboard: verify gate, verify section, add or resolve a flag
 - Per-race progress indicator in the race switcher and a footer progress meter for the selected race
-- Gracefully disables itself (with a badge explaining why) against a `c123-server` older than the version that added the Penalty Checks API, rather than breaking penalty entry
 - Gate grouping capability:
   - Controller receives paper protocol for only a few gates
   - Default groups based on C123 course segment settings
@@ -81,50 +79,17 @@ c123-penalty-check (this project)
 
 ## Communication with c123-server
 
-### WebSocket - Reading Data
-
-| Message | Content | Usage |
-|---------|---------|-------|
-| `OnCourse` | Competitors on course, penalties per gate | Main data for grid |
-| `Results` | Category results | Historical data, verification |
-| `RaceConfig` | nrGates, gateConfig (N/R) | Grid configuration |
-| `Schedule` | Race list, raceStatus | Category switching |
-
-### REST API - Writing
-
-```typescript
-// Penalty
-POST /api/c123/scoring
-{ "bib": "10", "gate": 5, "value": 2 }
-
-// Competitor status (DNS/DNF/CAP)
-POST /api/c123/remove-from-course
-{ "bib": "10", "reason": "DNS" }
-
-// Manual timing impulse
-POST /api/c123/timing
-{ "bib": "10", "channelPosition": "Start" }
-```
+What the tablet reads and writes, call by call: [docs/API.md](docs/API.md). The contract itself is c123-server `docs/arch/CONTRACTS.md` §2.9, §2.10 and §7; the definition of done is `CLIENT-OBLIGATIONS.md`, "c123-penalty-check". The types and schemas come from the pinned package `@opencanoetiming/c123-contract`.
 
 ---
 
 ## Sources and Documents
 
-### For Implementation
-
 | Source | Purpose |
 |--------|---------|
-| `../c123-server/docs/REST-API.md` | REST API documentation |
-| `../c123-server/docs/C123-PROTOCOL.md` | WebSocket protocol |
-| `../c123-scoreboard/src/types/c123server.ts` | TypeScript types (can copy/adapt) |
+| `../c123-server/docs/arch/` | the contract, decisions and test architecture (normative) |
 | `../timing-design-system/` | UI components and tokens |
-
-### For Business Logic
-
-| Source | Purpose |
-|--------|---------|
 | `./resources-private/` | Original implementation (READONLY, do not mention in code) |
-| `../c123-protocol-docs/c123-xml-format.md` | Penalty format (Gates field) |
 
 ---
 
@@ -134,8 +99,8 @@ POST /api/c123/timing
 - **Vite** as build tool
 - **@opencanoetiming/timing-design-system** for UI
 - **localStorage** for persistence
-- **WebSocket** for real-time data
-- **fetch** for REST API
+- **WebSocket** `/ws` for real-time data, **fetch** for REST
+- **@opencanoetiming/c123-contract** for the wire types
 
 ---
 
@@ -147,4 +112,4 @@ POST /api/c123/timing
 | Data direction | Read only | Read + write |
 | Interaction | Passive | Active (editing) |
 | API | WebSocket only | WebSocket + REST |
-| Main data | Results, OnCourse | OnCourse (penalties per gate) |
+| Main data | Results, on-course set | Attempts with their gates |

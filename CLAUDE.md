@@ -4,7 +4,7 @@
 
 C123 Penalty Check — web application for penalty verification and correction in canoe slalom races timed with Canoe123. Tablet-optimized UI for comparing digital penalties against paper protocols.
 
-**GitHub:** OpenCanoeTiming/c123-penalty-check | **License:** MIT | **Status:** Migration to the on-site contract in M4 (Rebuild 2026/27); venues run `legacy-2026` (v1.5.2)
+**GitHub:** OpenCanoeTiming/c123-penalty-check | **License:** MIT | **Status:** on the on-site contract (M4 of Rebuild 2026/27); venues still run `legacy-2026` (v1.5.2) until the rebuild ships
 
 ---
 
@@ -34,7 +34,7 @@ C123 Penalty Check — web application for penalty verification and correction i
           │                               │
           ▼                               ▼
    WebSocket /ws                    REST API
-   (real-time data)              (scoring commands)
+   (real-time data)              (penalty, checks, flags)
           │                               │
           └───────────────┬───────────────┘
                           │
@@ -61,8 +61,8 @@ C123 Penalty Check — web application for penalty verification and correction i
 | **Definition of done (M4)** | `../c123-server/docs/arch/CLIENT-OBLIGATIONS.md` → Common + "c123-penalty-check" |
 | **Target contract** | `../c123-server/docs/arch/CONTRACTS.md` §2.9, §2.10, §7 |
 | **Project overview** | `./PROJECT.md` |
-| **Server REST API (legacy wire)** | `../c123-server/docs/REST-API.md` |
-| **WebSocket protocol (legacy wire)** | `../c123-server/docs/C123-PROTOCOL.md` |
+| **What the tablet calls** | `./docs/API.md` |
+| **Testing** | `./docs/TESTING.md` |
 | **Protocol docs** | `../c123-protocol-docs/` |
 | **Recordings for testing** | `../c123-protocol-docs/recordings/` |
 | **Design system** | `../timing-design-system/` |
@@ -75,7 +75,7 @@ C123 Penalty Check — web application for penalty verification and correction i
 1. **Contract first** — this repo consumes CONTRACTS §7; it never works around the server. A missing or wrong server behaviour is an issue (or docs/arch PR) in c123-server, not client logic here.
 2. **Tablet-first** — optimized for 1024px/1366px breakpoints
 3. **Design system mandatory** — use `@opencanoetiming/timing-design-system`, no inline styles
-4. **Screenshots after visual changes** — run `./scripts/take-screenshots.sh`
+4. **Screenshots after visual changes** — run `node scripts/take-screenshots.mjs`
 
 ---
 
@@ -90,23 +90,28 @@ CONTRACTS §7.1–§7.4 and CLIENT-OBLIGATIONS "c123-penalty-check": one penalty
 ```
 src/
 ├── App.tsx, main.tsx
-├── components/   # ResultsGrid, RaceSelector, FlagDialog, CheckProgress, GateGroupEditor, Settings, Header, Layout, …
-├── hooks/        # useC123WebSocket, useScoring, useChecks, useSchedule, useGateGroups, useKeyboardInput, …
-├── services/     # http, scoringApi, checksApi, coursesApi, resultsApi, scheduleApi, discovery-client, …
-├── store/  styles/  types/  utils/
-tests/            # Playwright e2e + screenshots on synthetic fixtures (helpers/fixture-page.ts)
+├── components/   # presentation: ResultsGrid, RaceSelector, FlagDialog, CheckProgress, GateGroupEditor, Settings, Header, Layout, …
+├── shell/  view/ # TabletShell; the view-model that feeds it (TabletView, TabletActions)
+├── store/  transport/  commands/  write/   # entity store, REST + /ws, requests, write tracking
+├── fixture/  live/  clock/                 # fixture source, LiveTablet, Clock (the only real timers)
+├── hooks/  services/  types/  utils/  styles/
+tests/            # Playwright specs on synthetic fixtures (helpers/fixture-page.ts), fixtures/synthetic
+scripts/          # race-check.mjs (tier 4), take-screenshots.mjs
 resources-private/  # not in git
 ```
+
+Guards that fail the suite: the timer rule (ESLint, all of `src/` but `src/clock`), the import rules for
+`src/components` and `src/shell`, `src/legacyRemoved.test.ts`, `src/repoGuards.test.ts` (see `docs/TESTING.md`).
 
 ---
 
 ## Key Features
 
-1. **Server connection** — WebSocket to c123-server
-2. **Race display** — active races from Schedule, active indicators
+1. **Server connection** — REST hydration, then WebSocket `/ws`
+2. **Race display** — the event's Phases, running indicator
 3. **Competitor grid** — who will race, who is racing, who finished, penalty status
 4. **Inline editing** — keyboard control, arrow navigation
-5. **Penalty submission** — through c123-server (legacy: `POST /api/c123/scoring`; target: CONTRACTS §7.3)
+5. **Penalty submission** — `POST /api/attempts/{phaseId}/{bib}/penalty` (CONTRACTS §7.3)
 6. **Gate grouping** — by segments or custom groups
 7. **Protocol verification** — marking verified protocols
 8. **Persistence** — UI settings and the selected race in localStorage; checks and flags on the server
@@ -165,7 +170,7 @@ npm run preview -- --host
 
 The tablet opens `http://<laptop address>:4173` and takes the server's address (`<laptop address>:<server.port>`, without `http://`) in Settings. The on-site process listens on every interface; allow Node on the private network when Windows asks.
 
-**Testing with c123-server (legacy wire):** use the player recipe in `../c123-server/CLAUDE.md` ("Testing with recorded data"), or `./scripts/take-screenshots.sh`, which starts both. Behaviour tests for the migration are tier 3 (TEST-ARCHITECTURE §3.3).
+Behaviour tests are tier 3 on fixtures (TEST-ARCHITECTURE §3.3); see `docs/TESTING.md`.
 
 ---
 
@@ -174,17 +179,17 @@ The tablet opens `http://<laptop address>:4173` and takes the server's address (
 **After every visual UI change, update screenshots!**
 
 ```bash
-# Full pipeline: static tests, then player.js replay + c123-server + Playwright
-# (ports 27123/27333 must be free)
-./scripts/take-screenshots.sh
-
-# Static screenshots only (no server)
-./scripts/take-screenshots.sh --static-only
+npx playwright install chromium          # once
+node scripts/take-screenshots.mjs        # [--port 5188] [--headed]
 ```
 
+No server and no shell: Vite's API serves the tablet on its own port, fixtures play on the page clock,
+Playwright's API writes `docs/screenshots/`. It runs on Windows. The Playwright baselines of the specs are
+separate (`npx playwright test <spec> --update-snapshots`, local; CI uses `--ignore-snapshots`).
+
 **Test files:**
-- `tests/screenshots-static.spec.ts` — without data (loading, disconnected, settings)
-- `tests/screenshots-with-data.spec.ts` — with replay data (grid, gates, actions)
+- `tests/screenshots-static.spec.ts` — states without data
+- `tests/screenshots-with-data.spec.ts` — states from fixtures
 
 ---
 

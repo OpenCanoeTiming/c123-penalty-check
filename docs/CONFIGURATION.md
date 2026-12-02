@@ -6,14 +6,20 @@ This document provides configuration examples for various deployment scenarios.
 
 ## Overview
 
-C123-scoring uses **localStorage** for all configuration. Settings are persisted automatically and scoped appropriately:
+The tablet keeps its own settings in **localStorage**. Checks and flags are not among them: they live on the server and reach every tablet.
 
 | Setting Type | Storage Key | Scope |
 |--------------|-------------|-------|
-| App settings | `c123-scoring-settings` | Global |
-| Gate groups | `c123-scoring-gate-groups-{raceId}` | Per race |
-| Checked state | `c123-scoring-checked-{raceId}` | Per race |
-| Selected race | `c123-scoring-selected-race` | Global |
+| App settings | `c123-penalty-check-settings` | Global |
+| Gate groups | `c123-penalty-check-gate-groups-{raceId}` | Per race |
+| Selected race | `c123-penalty-check-selected-race` | Global |
+| Unresolved writes of this tablet | `c123-penalty-check.unresolved-writes` | Global |
+
+--------------|-------------|-------|
+| App settings | `c123-penalty-check-settings` | Global |
+| Gate groups | `c123-penalty-check-gate-groups-{raceId}` | Per race |
+| Checked state | `c123-penalty-check-checked-{raceId}` | Per race |
+| Selected race | `c123-penalty-check-selected-race` | Global |
 
 ---
 
@@ -185,10 +191,10 @@ Use number keys 1-9 to quickly switch between groups, or 0 for all gates.
 
 ### Scenario 1: Single Station
 
-Standard setup with one scoring terminal.
+Standard setup with one tablet.
 
 ```
-Canoe123 → c123-server → c123-scoring (browser)
+Canoe123 → c123-server → c123-penalty-check (browser)
 ```
 
 Configuration:
@@ -200,15 +206,15 @@ Configuration:
 Three controllers verifying different course sections.
 
 ```
-Canoe123 → c123-server → c123-scoring (controller 1)
-                       → c123-scoring (controller 2)
-                       → c123-scoring (controller 3)
+Canoe123 → c123-server → c123-penalty-check (controller 1)
+                       → c123-penalty-check (controller 2)
+                       → c123-penalty-check (controller 3)
 ```
 
 Configuration per controller:
 - Server URL: `ws://<server-ip>:27123/ws` (same for all)
 - Gate groups: Different section per controller
-- Check progress: Independent per controller
+- Check progress: shared through the server, every tablet sees every check
 
 ### Scenario 3: Chief Judge + Controllers
 
@@ -226,28 +232,12 @@ Chief judge sees everything, controllers see sections.
 
 ### Scenario 4: Testing/Demo
 
-Using a recorded race replay for testing without live C123.
+Without a server: `npm run dev`, then open `http://localhost:5173/?source=fixture&fixture=slalom-k1m-populated-grid`.
+Commands send nothing there.
 
-Terminal 1 (player - emulates C123):
-```bash
-cd ../c123-protocol-docs
-node tools/recordings-cli.js fetch 2026-04-19-jarni-ne-odp
-node tools/player.js "$(node tools/recordings-cli.js path 2026-04-19-jarni-ne-odp)" \
-  --autoplay --xml-out /tmp/c123-replay.xml
-```
-
-Terminal 2 (c123-server):
-```bash
-cd ../c123-server
-npm start -- --host 127.0.0.1 --xml /tmp/c123-replay.xml --no-discovery --no-tray
-```
-
-Terminal 3 (c123-penalty-check):
-```bash
-npm run dev
-```
-
-Browser: http://localhost:5173
+Against a replayed recording: start c123-server's dev environment (`node scripts/dev-env.mjs --recording <id>`
+in `../c123-server`, see its `CLAUDE.md`), run `npm run dev` here and enter the printed `<host>:<port>`
+in Settings, Server.
 
 ---
 
@@ -260,11 +250,10 @@ Browser: http://localhost:5173
 3. Check firewall allows port 27123
 4. Try "Test Connection" button in Settings
 
-### "Scoring failed"
+### A correction is refused
 
-1. c123-server needs active TCP connection to Canoe123
-2. Check c123-server console for TCP status
-3. Verify competitor is on course (started, not finished)
+The tablet tells why, by the server's `error.code` and reason: the run is still open, the boat is a team
+boat, the server has no connection to Canoe123 (retry later). Nothing was sent in that case.
 
 ### Settings not saving
 
@@ -287,10 +276,10 @@ For debugging or bulk configuration, access localStorage directly in browser Dev
 
 ```javascript
 // View current settings
-JSON.parse(localStorage.getItem('c123-scoring-settings'))
+JSON.parse(localStorage.getItem('c123-penalty-check-settings'))
 
 // View gate groups for a race
-JSON.parse(localStorage.getItem('c123-scoring-gate-groups-K1M_ST_BR1_6'))
+JSON.parse(localStorage.getItem('c123-penalty-check-gate-groups-K1M_ST_BR1_6'))
 
 // Reset all settings
 localStorage.clear()
