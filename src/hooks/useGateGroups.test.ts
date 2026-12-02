@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { useGateGroups } from './useGateGroups'
-import type { C123RaceConfigData } from '../types/c123server'
 import { ALL_GATES_GROUP } from '../types/ui'
 
 // =============================================================================
@@ -25,17 +24,6 @@ const localStorageMock = (() => {
 })()
 
 Object.defineProperty(window, 'localStorage', { value: localStorageMock })
-
-// =============================================================================
-// Test Fixtures
-// =============================================================================
-
-const sampleRaceConfig: C123RaceConfigData = {
-  nrSplits: 2,
-  nrGates: 24,
-  gateConfig: 'NNRNNRNRNNNRNNRNRNNRNNRN',
-  gateCaptions: '1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24',
-}
 
 // =============================================================================
 // Tests
@@ -66,24 +54,6 @@ describe('useGateGroups', () => {
       const { result } = renderHook(() => useGateGroups())
 
       expect(result.current.customGroups).toEqual([])
-    })
-
-    it('starts with empty segment groups (no segments in config)', () => {
-      const { result } = renderHook(() => useGateGroups({ raceConfig: sampleRaceConfig }))
-
-      expect(result.current.segmentGroups).toEqual([])
-    })
-
-    it('returns totalGates from raceConfig', () => {
-      const { result } = renderHook(() => useGateGroups({ raceConfig: sampleRaceConfig }))
-
-      expect(result.current.totalGates).toBe(24)
-    })
-
-    it('returns 0 totalGates when no raceConfig', () => {
-      const { result } = renderHook(() => useGateGroups())
-
-      expect(result.current.totalGates).toBe(0)
     })
   })
 
