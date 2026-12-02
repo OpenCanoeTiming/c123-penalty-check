@@ -80,7 +80,7 @@ jobs:
 
       # The screenshot baselines are the tablet's own discipline, kept locally; CI runs the assertions only.
       - name: Run E2E tests (static screenshots and fixture specs)
-        run: npx playwright test screenshots-static.spec.ts screenshots-with-data.spec.ts e2e.spec.ts --ignore-snapshots
+        run: npx playwright test screenshots-static.spec.ts screenshots-with-data.spec.ts e2e.spec.ts reduced-motion.spec.ts --ignore-snapshots
 
       - name: Upload test results
         if: always()

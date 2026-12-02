@@ -6,6 +6,8 @@
  */
 
 import { useCallback, useRef } from 'react'
+import { useClock } from '../clock/clockContext'
+import type { TimerHandle } from '../clock/clock'
 
 // Timing constants
 const MULTI_TAP_DELAY = 300 // Max time between taps to count as multi-tap
@@ -14,7 +16,7 @@ interface TapState {
   count: number
   row: number
   col: number
-  timer: ReturnType<typeof setTimeout> | null
+  timer: TimerHandle | null
 }
 
 /**
@@ -28,6 +30,7 @@ interface TapState {
 export function useMultiTap(
   onTapComplete: (count: number, row: number, col: number) => void
 ) {
+  const clock = useClock()
   const tapState = useRef<TapState>({ count: 0, row: -1, col: -1, timer: null })
 
   const handleClick = useCallback(
@@ -38,12 +41,12 @@ export function useMultiTap(
       if (state.row === row && state.col === col) {
         state.count++
         if (state.timer) {
-          clearTimeout(state.timer)
+          clock.clearTimeout(state.timer)
         }
       } else {
         // Different cell - process previous if any, then reset
         if (state.count > 0 && state.timer) {
-          clearTimeout(state.timer)
+          clock.clearTimeout(state.timer)
           onTapComplete(state.count, state.row, state.col)
         }
         state.count = 1
@@ -52,7 +55,7 @@ export function useMultiTap(
       }
 
       // Set timer to process taps after delay
-      state.timer = setTimeout(() => {
+      state.timer = clock.setTimeout(() => {
         onTapComplete(state.count, state.row, state.col)
         state.count = 0
         state.row = -1
@@ -60,7 +63,7 @@ export function useMultiTap(
         state.timer = null
       }, MULTI_TAP_DELAY)
     },
-    [onTapComplete]
+    [onTapComplete, clock]
   )
 
   return handleClick

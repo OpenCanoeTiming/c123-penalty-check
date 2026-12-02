@@ -16,6 +16,7 @@ import {
 import type { GateGroup, ResultsSortOption } from '../../types/ui'
 import { RESULTS_SORT_LABELS } from '../../types/ui'
 import type { Settings as SettingsType, ThemeMode } from '../../hooks/useSettings'
+import { useClock } from '../../clock/clockContext'
 import { discoverC123Server, normalizeServerUrl, getWebSocketUrl } from '../../services/discovery-client'
 import './Settings.css'
 
@@ -55,6 +56,7 @@ export function Settings({
 }: SettingsProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>('display')
   const [urlError, setUrlError] = useState<string | null>(null)
+  const clock = useClock()
   const [isTesting, setIsTesting] = useState(false)
   const [isScanning, setIsScanning] = useState(false)
   const scanAbortRef = useRef(false)
@@ -136,7 +138,7 @@ export function Settings({
     setIsScanning(true)
     scanAbortRef.current = false
     try {
-      const result = await discoverC123Server({ noCache: true })
+      const result = await discoverC123Server(clock, { noCache: true })
       if (scanAbortRef.current) return
       if (result) {
         const wsUrl = getWebSocketUrl(result)
@@ -152,7 +154,7 @@ export function Settings({
     } finally {
       setIsScanning(false)
     }
-  }, [])
+  }, [clock])
 
   const handleTestConnection = useCallback(() => {
     const error = validateUrl(serverUrl)
@@ -163,8 +165,8 @@ export function Settings({
     setIsTesting(true)
     onTestConnection(serverUrl)
     // Reset testing state after a delay
-    setTimeout(() => setIsTesting(false), 2000)
-  }, [serverUrl, validateUrl, onTestConnection])
+    clock.setTimeout(() => setIsTesting(false), 2000)
+  }, [serverUrl, validateUrl, onTestConnection, clock])
 
   // Connection status badge
   const getConnectionBadge = () => {

@@ -11,6 +11,8 @@
  *   }
  */
 
+import type { Clock } from '../clock/clock'
+
 // =============================================================================
 // Configuration
 // =============================================================================
@@ -69,6 +71,7 @@ export interface DiscoveryOptions {
  * @returns Server URL (e.g., "http://192.168.1.50:27123") or null if not found
  */
 export async function discoverC123Server(
+  clock: Clock,
   options: DiscoveryOptions = {}
 ): Promise<string | null> {
   const port = options.port ?? C123_PORT
@@ -80,7 +83,7 @@ export async function discoverC123Server(
     const urlParam = new URLSearchParams(location.search).get('server')
     if (urlParam) {
       const url = normalizeServerUrl(urlParam, port)
-      if (await isServerAlive(url, probeTimeout)) {
+      if (await isServerAlive(clock, url, probeTimeout)) {
         if (!options.noCache) saveToCache(url)
         return url
       }
@@ -92,7 +95,7 @@ export async function discoverC123Server(
   if (!options.noCache) {
     const cached = localStorage.getItem(STORAGE_KEY)
     if (cached) {
-      if (await isServerAlive(cached, probeTimeout)) {
+      if (await isServerAlive(clock, cached, probeTimeout)) {
         return cached
       }
       // Cache server not responding - clear cache and continue to autodiscover
@@ -103,7 +106,7 @@ export async function discoverC123Server(
   // 3. Scan subnets (autodiscover with short timeout for speed)
   const subnets = options.subnets ?? getSubnetsToScan()
   for (const subnet of subnets) {
-    const discovered = await scanSubnet(subnet, port, scanTimeout)
+    const discovered = await scanSubnet(clock, subnet, port, scanTimeout)
     if (discovered) {
       if (!options.noCache) saveToCache(discovered)
       return discovered
@@ -146,10 +149,10 @@ export function getHostingServerIP(): string {
  * More reliable way to get the client's actual local IP,
  * but requires WebRTC support and may not work in all browsers.
  */
-export async function getLocalIPViaWebRTC(): Promise<string | null> {
+export async function getLocalIPViaWebRTC(clock: Clock): Promise<string | null> {
   return new Promise((resolve) => {
     // Timeout after 2 seconds
-    const timeoutId = setTimeout(() => resolve(null), 2000)
+    const timeoutId = clock.setTimeout(() => resolve(null), 2000)
 
     try {
       const pc = new RTCPeerConnection({ iceServers: [] })
@@ -165,7 +168,7 @@ export async function getLocalIPViaWebRTC(): Promise<string | null> {
           const ip = ipMatch[1]
           // Filter out non-local IPs
           if (isPrivateIP(ip)) {
-            clearTimeout(timeoutId)
+            clock.clearTimeout(timeoutId)
             pc.close()
             resolve(ip)
           }
@@ -175,11 +178,11 @@ export async function getLocalIPViaWebRTC(): Promise<string | null> {
       pc.createOffer()
         .then((offer) => pc.setLocalDescription(offer))
         .catch(() => {
-          clearTimeout(timeoutId)
+          clock.clearTimeout(timeoutId)
           resolve(null)
         })
     } catch {
-      clearTimeout(timeoutId)
+      clock.clearTimeout(timeoutId)
       resolve(null)
     }
   })
@@ -218,6 +221,7 @@ export function getSubnetsToScan(): string[] {
  * then .2, .10, .100, etc., followed by remaining addresses.
  */
 export async function scanSubnet(
+  clock: Clock,
   subnet: string,
   port: number = C123_PORT,
   timeout: number = DISCOVERY_TIMEOUT
@@ -243,7 +247,7 @@ export async function scanSubnet(
   for (let i = 0; i < ipsToScan.length; i += BATCH_SIZE) {
     const batch = ipsToScan.slice(i, i + BATCH_SIZE)
     const results = await Promise.all(
-      batch.map((ip) => probeServer(ip, port, timeout).catch(() => null))
+      batch.map((ip) => probeServer(clock, ip, port, timeout).catch(() => null))
     )
 
     const found = results.find((r) => r !== null)
@@ -257,13 +261,14 @@ export async function scanSubnet(
  * Probe a single IP for C123 Server.
  */
 export async function probeServer(
+  clock: Clock,
   ip: string,
   port: number = C123_PORT,
   timeout: number = DISCOVERY_TIMEOUT
 ): Promise<string | null> {
   const url = `http://${ip}:${port}`
   const controller = new AbortController()
-  const timeoutId = setTimeout(() => controller.abort(), timeout)
+  const timeoutId = clock.setTimeout(() => controller.abort(), timeout)
 
   try {
     const response = await fetch(`${url}/api/discover`, {
@@ -282,7 +287,7 @@ export async function probeServer(
   } catch {
     // Timeout or network error - server not found at this IP
   } finally {
-    clearTimeout(timeoutId)
+    clock.clearTimeout(timeoutId)
   }
 
   return null
@@ -296,12 +301,13 @@ export async function probeServer(
  * Check if a server URL is responding.
  */
 export async function isServerAlive(
+  clock: Clock,
   url: string,
   timeout: number = DISCOVERY_TIMEOUT
 ): Promise<boolean> {
   try {
     const controller = new AbortController()
-    const timeoutId = setTimeout(() => controller.abort(), timeout)
+    const timeoutId = clock.setTimeout(() => controller.abort(), timeout)
 
     const response = await fetch(`${url}/api/discover`, {
       signal: controller.signal,
@@ -309,7 +315,7 @@ export async function isServerAlive(
       credentials: 'omit',
     })
 
-    clearTimeout(timeoutId)
+    clock.clearTimeout(timeoutId)
 
     if (response.ok) {
       const data: DiscoverResponse = await response.json()
@@ -332,12 +338,13 @@ export const isC123Server = isServerAlive
  * Get server information.
  */
 export async function getServerInfo(
+  clock: Clock,
   url: string,
   timeout: number = DISCOVERY_TIMEOUT * 5
 ): Promise<DiscoverResponse | null> {
   try {
     const controller = new AbortController()
-    const timeoutId = setTimeout(() => controller.abort(), timeout)
+    const timeoutId = clock.setTimeout(() => controller.abort(), timeout)
 
     const response = await fetch(`${url}/api/discover`, {
       signal: controller.signal,
@@ -345,7 +352,7 @@ export async function getServerInfo(
       credentials: 'omit',
     })
 
-    clearTimeout(timeoutId)
+    clock.clearTimeout(timeoutId)
 
     if (response.ok) {
       return await response.json()

@@ -8,6 +8,8 @@ import { useState, useCallback, useEffect, useRef } from 'react'
 import type { ResultsSortOption } from '../types/ui'
 import { setApiBaseUrl, wsToHttpUrl } from '../services/serverConfig'
 import { saveToCache } from '../services/discovery-client'
+import { useClock } from '../clock/clockContext'
+import type { TimerHandle } from '../clock/clock'
 
 const STORAGE_KEY = 'c123-penalty-check-settings'
 const DEFAULT_SERVER_URL = 'ws://localhost:27123/ws'
@@ -21,8 +23,6 @@ export interface Settings {
   serverUrl: string
   /** History of previously used server URLs */
   serverHistory: string[]
-  /** Read only by the legacy container until it is deleted (#192); the new API has no client channel (#194 choice 12). */
-  clientId?: string
   /** Theme mode: auto (system), light, or dark */
   theme: ThemeMode
   /** Sort option for results grid */
@@ -70,26 +70,27 @@ function saveSettings(settings: Settings): void {
 
 export function useSettings(): UseSettingsReturn {
   const [settings, setSettings] = useState<Settings>(loadSettings)
-  const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const clock = useClock()
+  const saveTimeoutRef = useRef<TimerHandle | null>(null)
 
   // Debounced save to localStorage whenever settings change
   useEffect(() => {
     // Clear any pending save
     if (saveTimeoutRef.current) {
-      clearTimeout(saveTimeoutRef.current)
+      clock.clearTimeout(saveTimeoutRef.current)
     }
     // Schedule new save
-    saveTimeoutRef.current = setTimeout(() => {
+    saveTimeoutRef.current = clock.setTimeout(() => {
       saveSettings(settings)
     }, SAVE_DEBOUNCE_MS)
 
     // Cleanup on unmount or before next effect
     return () => {
       if (saveTimeoutRef.current) {
-        clearTimeout(saveTimeoutRef.current)
+        clock.clearTimeout(saveTimeoutRef.current)
       }
     }
-  }, [settings])
+  }, [settings, clock])
 
   const updateSettings = useCallback((updates: Partial<Settings>) => {
     setSettings((prev) => {
