@@ -167,7 +167,7 @@ Run it, with a recording that holds a two-run race (for example `2026-09-19-2026
 ```bash
 # in ../c123-server (git pull first); the script is defined at speed 20 and refuses another
 node scripts/dev-env.mjs --recording 2026-09-19-2026-nkz-19so --speed 20 --state-dir <new empty dir>
-# the ports are in .dev-env/state.json: server.port and player.controlPort
+# the ports are in <same dir>/state.json: server.port and player.controlPort
 # the replay takes about 27 minutes; the script waits for its end and for the state to stop changing
 npm run check:race -- --server http://127.0.0.1:<server.port> --control http://127.0.0.1:<player.controlPort>
 node scripts/dev-env.mjs --down --state-dir <same dir>
@@ -175,7 +175,7 @@ node scripts/dev-env.mjs --down --state-dir <same dir>
 
 Start the dev environment fresh for each run, with a new `--state-dir`: `--down` keeps `.dev-env/data` and the event in it, so a restart on the same state dir is not fresh. A run leaves checks, a flag and two corrections behind, and a second run on the same environment only picks gates it has not touched. Exit code 0 means every part passed; a difference is printed and fails the run. At speed 20 the process's clock runs hours ahead of the browser's, so part 2 sets the page's clock (Playwright `page.clock`) to the process's before it reads the age of a pending correction twice, 12 s apart, and requires it to grow. The player's echo returns within milliseconds, so for the first correction the page receives the frames from its confirmation on 1.5 s late (Playwright's WebSocket routing) to see the pending marker; the server and the player are not touched.
 
-The ten minutes by hand, at speed 1 (`--speed 1`) on the same recording, on a tablet over the LAN or in a browser on the laptop:
+The ten minutes by hand, at speed 1 (`--speed 1`, again with a new `--state-dir`) on the same recording, on a tablet over the LAN or in a browser on the laptop:
 
 ```bash
 npm run build
