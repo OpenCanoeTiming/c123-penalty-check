@@ -15,7 +15,7 @@ import {
   Radio,
   Alert,
 } from '@opencanoetiming/timing-design-system'
-import type { FlagEntry } from '../../types/checks'
+import type { FlagView } from '../../view/tabletView'
 import styles from './FlagDialog.module.css'
 
 export interface FlagDialogSubmitInput {
@@ -28,7 +28,7 @@ export interface FlagDialogProps {
   /** 'create' opens a blank flag; 'resolve' closes out an existing one */
   mode: 'create' | 'resolve'
   /** Required in 'resolve' mode - the flag being resolved */
-  flag?: FlagEntry
+  flag?: FlagView
   /** Callback with the new comment/suggestion (create) or resolution note (resolve) */
   onSubmit: (input: FlagDialogSubmitInput) => void
   /** Callback to close the dialog without submitting */

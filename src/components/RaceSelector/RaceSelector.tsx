@@ -1,35 +1,23 @@
 import { useMemo } from 'react'
 import { Select, Button } from '@opencanoetiming/timing-design-system'
 import { isProgressDone } from '../../hooks'
-import type { ProcessedRace } from '../../hooks/useSchedule'
+import type { RaceOption } from '../../view/tabletView'
 import styles from './RaceSelector.module.css'
 
-/** Verification progress for one race: how many gates are checked, out of how many, and how many are under open dispute. */
-interface RaceCheckState {
-  checked: number
-  total: number
-  /** Open flags on gates that count toward progress - see RaceProgress.openFlags (src/hooks/useChecks.ts). */
-  openFlags: number
-}
-
 interface RaceSelectorProps {
-  races: ProcessedRace[]
+  /** Each option carries its own check progress (or none / not loaded) */
+  races: RaceOption[]
   selectedRaceId: string | null
   onSelectRace: (raceId: string) => void
   onlyRunning: boolean
   onToggleOnlyRunning: () => void
-  /**
-   * Per-race verification progress, keyed by raceId, or null when the race's
-   * results are not loaded yet (so its progress is unknown). Omit to show no
-   * indicator.
-   */
-  getRaceCheckState?: (raceId: string) => RaceCheckState | null
 }
 
 /**
- * Text suffix for the per-race verification indicator: ` –` while the
- * race's results are not loaded (progress unknown - must not read the same as
- * "nothing verified yet"), nothing while there is nothing to check yet,
+ * Text suffix for the per-race verification indicator: nothing when the
+ * option carries no progress at all (verification unavailable), ` –` while
+ * the race's results are not loaded (progress unknown - must not read the
+ * same as "nothing verified yet"), nothing while there is nothing to check yet,
  * ` checked/total` while in progress, ` ✓` once every gate is checked.
  *
  * Plain text, not markup: a native <select> never lays out an <option>'s
@@ -52,8 +40,9 @@ interface RaceSelectorProps {
  * still has an open flag falls through to the ratio branch rather than the
  * tick - it is not done, and the ratio at least doesn't claim otherwise.
  */
-function raceCheckIndicator(state: RaceCheckState | null): string {
-  if (state === null) return ' –'
+function raceCheckIndicator(state: RaceOption['progress']): string {
+  if (state === null) return ''
+  if (state === 'not-loaded') return ' –'
   if (isProgressDone(state)) return ' ✓'
   if (state.total > 0) return ` ${state.checked}/${state.total}`
   return ''
@@ -65,12 +54,11 @@ export function RaceSelector({
   onSelectRace,
   onlyRunning,
   onToggleOnlyRunning,
-  getRaceCheckState,
 }: RaceSelectorProps) {
   // Find current index in races array
   const currentIndex = useMemo(() => {
     if (!selectedRaceId) return -1
-    return races.findIndex((r) => r.raceId === selectedRaceId)
+    return races.findIndex((r) => r.id === selectedRaceId)
   }, [races, selectedRaceId])
 
   // Previous and next races
@@ -79,18 +67,18 @@ export function RaceSelector({
 
   const handlePrev = () => {
     if (prevRace) {
-      onSelectRace(prevRace.raceId)
+      onSelectRace(prevRace.id)
     }
   }
 
   const handleNext = () => {
     if (nextRace) {
-      onSelectRace(nextRace.raceId)
+      onSelectRace(nextRace.id)
     }
   }
 
   // Check if any race is running (to show/enable checkbox)
-  const hasRunningRaces = races.some((r) => r.isRunning)
+  const hasRunningRaces = races.some((r) => r.running)
 
   if (races.length === 0) {
     return (
@@ -111,8 +99,8 @@ export function RaceSelector({
         icon
         onClick={handlePrev}
         disabled={!prevRace}
-        aria-label={prevRace ? `Previous: ${prevRace.displayTitle}` : 'No previous race'}
-        title={prevRace ? `Previous: ${prevRace.displayTitle}` : undefined}
+        aria-label={prevRace ? `Previous: ${prevRace.label}` : 'No previous race'}
+        title={prevRace ? `Previous: ${prevRace.label}` : undefined}
         className={styles.navButton}
       >
         ◀
@@ -130,11 +118,11 @@ export function RaceSelector({
           Select race...
         </option>
         {races.map((race) => {
-          const indicator = getRaceCheckState ? raceCheckIndicator(getRaceCheckState(race.raceId)) : ''
+          const indicator = raceCheckIndicator(race.progress)
           return (
-            <option key={race.raceId} value={race.raceId}>
-              {race.isRunning ? '● ' : ''}
-              {race.displayTitle}
+            <option key={race.id} value={race.id}>
+              {race.running ? '● ' : ''}
+              {race.label}
               {indicator}
             </option>
           )
@@ -148,8 +136,8 @@ export function RaceSelector({
         icon
         onClick={handleNext}
         disabled={!nextRace}
-        aria-label={nextRace ? `Next: ${nextRace.displayTitle}` : 'No next race'}
-        title={nextRace ? `Next: ${nextRace.displayTitle}` : undefined}
+        aria-label={nextRace ? `Next: ${nextRace.label}` : 'No next race'}
+        title={nextRace ? `Next: ${nextRace.label}` : undefined}
         className={styles.navButton}
       >
         ▶
@@ -170,8 +158,8 @@ export function RaceSelector({
 
       {/* Next race label (visible on wider screens) */}
       {nextRace && (
-        <span className={styles.nextLabel} title={`Next: ${nextRace.displayTitle}`}>
-          {nextRace.displayTitle}
+        <span className={styles.nextLabel} title={`Next: ${nextRace.label}`}>
+          {nextRace.label}
         </span>
       )}
     </div>

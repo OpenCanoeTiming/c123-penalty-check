@@ -6,7 +6,7 @@
 
 import { useEffect, useRef } from 'react'
 import type { PenaltyValue } from '../../types/scoring'
-import type { FlagEntry, GateCheckStatus } from '../../types/checks'
+import type { FlagView, GateCheckState } from '../../view/tabletView'
 import styles from './PenaltyContextMenu.module.css'
 
 export interface PenaltyContextMenuProps {
@@ -21,11 +21,11 @@ export interface PenaltyContextMenuProps {
   /** Callback to close the menu */
   onClose: () => void
   /** Verification state of this gate (flagged > stale > verified > plain) */
-  checkStatus: GateCheckStatus
+  checkStatus: GateCheckState
   /** Whether this gate has a value to verify against - false on an empty gate */
   canVerify: boolean
   /** The gate's open flag, or null if it has none. A resolved flag does not count. */
-  openFlag: FlagEntry | null
+  openFlag: FlagView | null
   /** Toggle verification of this gate (Space) */
   onToggleCheck: () => void
   /** Verify the whole section this gate belongs to (Shift+Space) */
@@ -33,7 +33,7 @@ export interface PenaltyContextMenuProps {
   /** Open the create-flag dialog for this gate */
   onAddFlag: () => void
   /** Open the resolve-flag dialog for this gate's open flag */
-  onResolveFlag: (flag: FlagEntry) => void
+  onResolveFlag: (flag: FlagView) => void
 }
 
 interface MenuOption {

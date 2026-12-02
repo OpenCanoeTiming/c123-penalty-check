@@ -1,11 +1,11 @@
 import { ProgressBar } from '@opencanoetiming/timing-design-system'
 import { isProgressDone } from '../../hooks'
-import type { CheckProgress as CheckProgressType } from '../../types/scoring'
+import type { CheckProgressView } from '../../view/tabletView'
 import './CheckProgress.css'
 
 export interface CheckProgressProps {
   /** Progress data */
-  progress: CheckProgressType
+  progress: CheckProgressView
   /** Optional label */
   label?: string
   /** Compact mode (smaller) */
