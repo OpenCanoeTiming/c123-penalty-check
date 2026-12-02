@@ -28,3 +28,20 @@ export function formatDay(date: string): string {
   const [, month, day] = date.split('-')
   return `${Number(day)}.${Number(month)}.`
 }
+
+/** The marks of an `outcome.kind: 'no-result'`, as the result column shows them. */
+export const MARK_LABELS: Readonly<Record<string, string>> = {
+  dns: 'DNS',
+  dnf: 'DNF',
+  dsq: 'DSQ',
+  'dsq-r': 'DSQ-R',
+  dqb: 'DQB',
+  cap: 'CAP',
+  ral: 'RAL',
+  other: 'Other',
+}
+
+/** The text of a result mark; an unknown token verbatim. */
+export function markLabel(mark: string): string {
+  return Object.hasOwn(MARK_LABELS, mark) ? MARK_LABELS[mark] : mark
+}

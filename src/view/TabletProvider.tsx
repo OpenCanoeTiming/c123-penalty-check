@@ -17,7 +17,7 @@ export interface TabletProviderProps {
 }
 
 export function TabletProvider({ source, policy, ...shell }: TabletProviderProps) {
-  const { view, actions } = useTabletView(source, policy)
+  const { view, actions } = useTabletView(source, policy, shell.settings.sortBy)
   const groups = useGateGroups({ raceId: view.selectedRaceId })
   const gateGroups: ShellGateGroups = {
     totalGates: view.content.kind === 'grid' ? view.content.course.gates.length : null,
