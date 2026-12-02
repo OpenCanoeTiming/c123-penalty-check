@@ -64,3 +64,11 @@ export const DEFAULT_TABLET_POLICY: TabletPolicy = {
     openFlagBlocksDone: true,
   },
 }
+
+/**
+ * #194 choice 3, on the write side (#186): a correction on a finisher still in the on-course set.
+ * `disable`: the write is not offered until the Attempt has left the set. `send-and-retry`: it is
+ * offered, the server refuses it as `run-not-closed` and the tablet sends it again on the closure.
+ */
+export type WriteWhileRunOpen = 'disable' | 'send-and-retry'
+export const WRITE_WHILE_RUN_OPEN: WriteWhileRunOpen = 'disable'
