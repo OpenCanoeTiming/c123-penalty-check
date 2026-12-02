@@ -180,5 +180,14 @@ export function toVerificationView(
 }
 
 export function toWriteViews(pending: Map<string, PendingOperation>): WriteView[] {
-  return Array.from(pending.values(), (operation) => ({ id: operation.id }))
+  return Array.from(pending.values(), (operation) => ({
+    id: operation.id,
+    status: 'pending' as const,
+    rowKey: null,
+    bib: operation.bib,
+    gate: null,
+    value: null,
+    text: 'pending',
+    actions: [],
+  }))
 }

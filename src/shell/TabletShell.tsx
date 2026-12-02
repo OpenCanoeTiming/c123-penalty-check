@@ -1,11 +1,11 @@
 import { useState, useCallback, useEffect } from 'react'
-import { Badge, Spinner } from '@opencanoetiming/timing-design-system'
+import { Badge, Button, Modal, Spinner } from '@opencanoetiming/timing-design-system'
 import { Layout, Header, ResultsGrid, GateGroupEditor, CheckProgress, Settings, EmptyState, FlagDialog } from '../components'
 import type { FlagDialogSubmitInput } from '../components'
 import { useSettingsShortcut } from '../hooks/useSettingsShortcut'
 import type { Settings as SettingsValues } from '../hooks/useSettings'
 import type { GateGroup } from '../types/ui'
-import type { FlagView, TabletActions, TabletView } from '../view/tabletView'
+import type { FlagView, TabletActions, TabletView, WriteEntryAction, WriteView } from '../view/tabletView'
 
 /** The gate groups of this tablet: local to it, not race data. */
 export interface ShellGateGroups {
@@ -55,6 +55,46 @@ interface FlagDialogState {
   submitting: boolean
 }
 
+const WRITE_ACTION_LABELS: Record<WriteEntryAction, string> = {
+  'send-again': 'Send again',
+  dismiss: 'Dismiss',
+  withdraw: 'Withdraw',
+}
+
+/** The corrections list: each entry with its status text and what the judge can do with it. */
+function CorrectionsList({
+  writes,
+  onAction,
+  onClose,
+}: {
+  writes: WriteView[]
+  onAction?: (entryId: string, action: WriteEntryAction) => void
+  onClose: () => void
+}) {
+  return (
+    <Modal open onClose={onClose} title="Corrections">
+      <ul className="corrections-list">
+        {writes.map((w) => (
+          <li key={w.id} className={`corrections-entry corrections-entry--${w.status}`}>
+            <span className="corrections-target">
+              Bib {w.bib}
+              {w.gate !== null && ` · gate ${w.gate}`}
+              {w.value !== null && ` · ${w.value}`}
+            </span>
+            <span className="corrections-text">{w.text}</span>
+            {onAction &&
+              w.actions.map((action) => (
+                <Button key={action} size="sm" variant="secondary" onClick={() => onAction(w.id, action)}>
+                  {WRITE_ACTION_LABELS[action]}
+                </Button>
+              ))}
+          </li>
+        ))}
+      </ul>
+    </Modal>
+  )
+}
+
 /**
  * The tablet's layout: header with the race selector, footer, settings,
  * gate-group editor, flag dialog, and the grid or the reason there is none.
@@ -77,6 +117,9 @@ export function TabletShell({
 
   // Gate group editor state
   const [showGateGroupEditor, setShowGateGroupEditor] = useState(false)
+
+  // Corrections list, opened from the footer indicator
+  const [showWrites, setShowWrites] = useState(false)
 
   // Settings keyboard shortcut (Ctrl+,)
   useSettingsShortcut({
@@ -156,7 +199,7 @@ export function TabletShell({
     openFlags,
     percentage: total > 0 ? Math.round((checked / total) * 100) : 0,
   }
-  const pendingCount = view.writes.length
+  const pendingCount = view.writes.filter((w) => w.status === 'pending').length
 
   // Apply theme to document element
   // Design system uses .theme-light / .theme-dark classes on :root
@@ -194,11 +237,21 @@ export function TabletShell({
           {/* Left: Version and pending writes */}
           <span className="footer-version">
             C123 Penalty Check v1.1.0 &bull; Open Canoe Timing
-            {pendingCount > 0 && (
-              <span className="pending-writes" title={`${pendingCount} pending write${pendingCount > 1 ? 's' : ''}`}>
-                <Spinner size="sm" aria-hidden="true" />
-                <span className="pending-count">{pendingCount}</span>
-              </span>
+            {view.writes.length > 0 && (
+              <button
+                type="button"
+                className="corrections-indicator"
+                aria-label={`Corrections: ${pendingCount} pending of ${view.writes.length}`}
+                onClick={() => setShowWrites(true)}
+              >
+                {pendingCount > 0 && (
+                  <span className="pending-writes" title={`${pendingCount} pending write${pendingCount > 1 ? 's' : ''}`}>
+                    <Spinner size="sm" aria-hidden="true" />
+                    <span className="pending-count">{pendingCount}</span>
+                  </span>
+                )}
+                {view.writes.length > pendingCount && <Badge tone="warning">{view.writes.length - pendingCount}</Badge>}
+              </button>
             )}
             {view.connection === 'connected' && view.verification.state === 'unavailable' && (
               <span className="verification-unavailable">
@@ -241,6 +294,11 @@ export function TabletShell({
           onOpenGateGroupEditor={() => setShowGateGroupEditor(true)}
           onClose={() => setShowSettings(false)}
         />
+      )}
+
+      {/* Corrections list */}
+      {showWrites && view.writes.length > 0 && (
+        <CorrectionsList writes={view.writes} onAction={actions.writeAction} onClose={() => setShowWrites(false)} />
       )}
 
       {/* Flag Dialog (create/resolve) */}

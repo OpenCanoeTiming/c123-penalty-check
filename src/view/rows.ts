@@ -6,9 +6,12 @@
 import type { Attempt } from '@opencanoetiming/c123-contract'
 import type { StoreState } from '../store/store'
 import type { ResultsSortOption } from '../types/ui'
+import type { Correction } from '../write/corrections'
+import { writable } from '../write/writable'
 import { gateStatesOf } from './gateState'
 import { markLabel } from './labels'
 import type { GridCourse, GridRow } from './tabletView'
+import { cellWriteState } from './writes'
 
 const startOrder = (a: Attempt) => (a.startOrder.state === 'known' ? a.startOrder.value : null)
 const placement = (a: Attempt) => (a.placement.state === 'known' ? a.placement.value : null)
@@ -48,8 +51,13 @@ function gatesOf(attempt: Attempt, course: GridCourse): (number | null)[] {
   return course.gates.map((g) => gates.find((cell) => cell.number === g.number)?.penalty ?? null)
 }
 
-/** One row of the grid. */
-export function toGridRow(state: StoreState, attempt: Attempt, course: GridCourse): GridRow {
+/** One row of the grid; a cell's write state from the store's writes and this tablet's `corrections`. */
+export function toGridRow(
+  state: StoreState,
+  attempt: Attempt,
+  course: GridCourse,
+  corrections: readonly Correction[] = []
+): GridRow {
   const outcome = attempt.outcome.state === 'known' ? attempt.outcome.value : null
   return {
     key: attempt.attemptId,
@@ -61,7 +69,11 @@ export function toGridRow(state: StoreState, attempt: Attempt, course: GridCours
     penaltyText: penaltyTextOf(attempt),
     gates: gatesOf(attempt, course),
     disabled: outcome?.kind === 'no-result',
-    gateStates: gateStatesOf(state, attempt, course),
+    gateStates: gateStatesOf(state, attempt, course).map((g, i) => ({
+      ...g,
+      write: cellWriteState(state, attempt, course.gates[i].number, corrections),
+    })),
+    writable: writable(state, attempt.attemptId),
   }
 }
 
@@ -97,7 +109,8 @@ export function toGridRows(
   state: StoreState,
   attempts: Attempt[],
   course: GridCourse,
-  sortBy: ResultsSortOption
+  sortBy: ResultsSortOption,
+  corrections: readonly Correction[] = []
 ): GridRow[] {
-  return [...attempts].sort(ORDER[sortBy]).map((a) => toGridRow(state, a, course))
+  return [...attempts].sort(ORDER[sortBy]).map((a) => toGridRow(state, a, course, corrections))
 }

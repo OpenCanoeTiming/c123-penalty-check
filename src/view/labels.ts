@@ -3,6 +3,7 @@
  * hold is shown verbatim; nothing is parsed out of an id.
  */
 import type { PairRole } from '@opencanoetiming/c123-contract'
+import type { PenaltyFailure } from '../commands/penalty'
 
 /** The run of a pair, from `Phase.pair.role`. */
 export const RUN_LABELS: Record<PairRole['role'], string> = {
@@ -44,4 +45,26 @@ export const MARK_LABELS: Readonly<Record<string, string>> = {
 /** The text of a result mark; an unknown token verbatim. */
 export function markLabel(mark: string): string {
   return Object.hasOwn(MARK_LABELS, mark) ? MARK_LABELS[mark] : mark
+}
+
+/** The corrections list (#194 choice 4; CONTRACTS §2.9, §4, §7.3). */
+export const pendingText = (seconds: number) => `pending ${seconds} s`
+export const holdsText = (value: unknown) => `Canoe123 holds ${String(value)}`
+export const WRITE_TEXTS = {
+  resultGone: 'the result is gone in Canoe123',
+  competitorRemoved: 'competitor removed in Canoe123',
+  raceRemoved: 'race removed in Canoe123',
+  superseded: 'the run was started again; the correction was not applied',
+  waitingForClose: 'waiting for the run to close',
+} as const
+
+/** A correction the server refused, or that got no answer (CONTRACTS §7.3). */
+export const REFUSAL_LABELS: Record<PenaltyFailure, string> = {
+  'upstream-disconnected': 'the server has no connection to Canoe123; nothing was sent',
+  'team-boat': 'a team boat is corrected in Canoe123, not here',
+  cross: 'no penalty corrections in Kayak Cross',
+  'attempt-not-found': 'the competitor is no longer in the race',
+  'validation-failed': 'the server refused the value',
+  'no-answer': 'no answer from the server; it may not have been sent',
+  'unexpected-response': 'unexpected answer from the server',
 }

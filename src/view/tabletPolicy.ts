@@ -4,6 +4,19 @@
  * each is what the tablet does today, on the new API. A field typed with one value is a choice whose
  * alternative needs more than a switch; the comment names the alternative.
  */
+/**
+ * #194 choice 2: the judge's own correction checks its gate when the server accepts it (`202`), when
+ * the write is confirmed, or never.
+ */
+export type CheckOnOwnWrite = 'on-accept' | 'on-confirmed' | 'never'
+export const CHECK_ON_OWN_WRITE: CheckOnOwnWrite = 'on-accept'
+
+/**
+ * The period of the Clock tick on which every display-lifetime rule is re-evaluated (CLIENT-OBLIGATIONS
+ * L121): the age of a pending write grows on it without new data. Nothing resolves on it.
+ */
+export const TICK_PERIOD_MS = 1_000
+
 export type TabletPolicy = {
   /**
    * #194 choice 1, the race the tablet opens on: the judge's remembered choice while that race is
@@ -12,7 +25,7 @@ export type TabletPolicy = {
    */
   raceChoice: 'remembered-then-on-course-then-latest-standing'
   /** #194 choice 2: when the judge's own correction also checks the gate. */
-  correctionChecksGate: 'when-server-accepts' | 'when-confirmed' | 'never'
+  checkOnOwnWrite: CheckOnOwnWrite
   /** #194 choice 3: a correction on a run that is still open; the holding is built either way. */
   openRunCorrection: 'not-offered' | 'held-until-closed'
   /** #194 choice 5: seconds after which a pending correction is highlighted; null = never, no timeout. */
@@ -47,7 +60,7 @@ export type TabletPolicy = {
  */
 export const DEFAULT_TABLET_POLICY: TabletPolicy = {
   raceChoice: 'remembered-then-on-course-then-latest-standing',
-  correctionChecksGate: 'when-server-accepts',
+  checkOnOwnWrite: CHECK_ON_OWN_WRITE,
   openRunCorrection: 'not-offered',
   pendingHighlightAfterSeconds: null,
   checkAppears: 'when-server-answers',
