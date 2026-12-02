@@ -8,7 +8,7 @@ import { playFixture } from '../fixture/FixtureSource'
 import { loadFixture, type Fixture } from '../fixture/harness'
 import type { Settings } from '../hooks/useSettings'
 import { createApi, type FetchInit, type FetchLike } from '../transport/api'
-import { TRACKED_WRITES_KEY } from '../write/tracker'
+import { TRACKED_WRITES_KEY, createWriteTracker } from '../write/tracker'
 import { DEFAULT_TABLET_POLICY, TICK_PERIOD_MS, type TabletPolicy } from './tabletPolicy'
 import { TabletProvider } from './TabletProvider'
 import type { TabletView, WriteView } from './tabletView'
@@ -178,8 +178,12 @@ describe('pending', () => {
     const m2 = mountHook('slalom-k1m-write-stays-pending')
     await submitAccepted(m2)
     m2.playTo(2)
+    expect(JSON.parse(localStorage.getItem(TRACKED_WRITES_KEY) ?? '[]')).toEqual(['w-0001'])
     act(() => m2.actions().writeAction!(entry(m2.view()).id, 'dismiss'))
     expect(m2.view().writes).toEqual([])
+    // after a reload, a new tracker over the same storage does not read the dismissed write again
+    const reloaded = createWriteTracker({ api: m2.server.api, storage: localStorage, onWrite: () => {} })
+    expect(reloaded.ids()).toEqual([])
   })
 })
 

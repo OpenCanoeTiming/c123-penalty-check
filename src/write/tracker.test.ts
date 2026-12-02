@@ -103,4 +103,18 @@ describe("tracker: this tablet's writes across a reload", () => {
     tracker.remember(write('w-1', 'confirmed'))
     expect(tracker.ids()).toEqual([])
   })
+
+  it('forgets a write the judge dismissed: a new tracker over the same storage does not read it again', async () => {
+    const storage = memoryStorage()
+    const calls: Call[] = []
+    const tracker = createWriteTracker({ api: createApi(SERVER, routed({}, calls)), storage, onWrite: () => {} })
+    tracker.remember(write('w-0001', 'pending'))
+    tracker.remember(write('w-0002', 'pending'))
+    tracker.forget('w-0001')
+    expect(tracker.ids()).toEqual(['w-0002'])
+    const routes: Record<string, Reply> = { '/api/writes/w-0002': { status: 200, body: write('w-0002', 'pending') } }
+    const reloaded = createWriteTracker({ api: createApi(SERVER, routed(routes, calls)), storage, onWrite: () => {} })
+    await reloaded.refresh()
+    expect(calls.map((c) => c.url)).toEqual([`${SERVER}/api/writes/w-0002`])
+  })
 })
