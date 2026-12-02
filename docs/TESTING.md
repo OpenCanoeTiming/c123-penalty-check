@@ -1,214 +1,108 @@
 # Testing Guide
 
-This document describes testing infrastructure for c123-scoring.
+Tiers and the `Clock` rule: c123-server `docs/arch/TEST-ARCHITECTURE.md` §3, §5. This repository holds
+tier 3 (behaviour on a played fixture), component and unit tests, Playwright specs on fixtures, and one
+tier-4 script. It holds no tier-1 test: the tablet implements no merge rule.
 
-## Test Types
+## Unit and tier-3 tests (Vitest)
 
-### Unit Tests (Vitest)
-
-Unit tests verify individual functions and React hooks. Located alongside source files with `.test.ts` extension.
-
-**Running unit tests:**
+Located beside the source, `*.test.ts(x)`.
 
 ```bash
-# Run all unit tests
-npm run test
-
-# Run in watch mode
+npm test                 # all of them, once
 npm run test:watch
-
-# Run with coverage
 npm run test:coverage
 ```
 
-**Test files:**
+Where to look:
 
-| File | Coverage |
-|------|----------|
-| `src/utils/gates.test.ts` | Gates parsing functions (OnCourse/Results format) |
-| `src/hooks/useSchedule.test.ts` | Schedule parsing and race filtering |
-| `src/hooks/useGateGroups.test.ts` | Gate grouping logic and localStorage |
-| `src/hooks/useCheckedState.test.ts` | Protocol checking state management |
+| Folder | What it proves |
+|--------|----------------|
+| `src/store`, `src/transport` | the entity store and the handshake, `/ws` and liveness on fixtures |
+| `src/view` | the view-model: rows, races, checks, flags, write states |
+| `src/write`, `src/commands` | the penalty write, its tracking, check and flag commands |
+| `src/components`, `src/shell`, `src/live` | what the judge sees and does, on the DOM |
+| `src/clock` | the production and the fake `Clock` |
+| `src/repoGuards.test.ts`, `src/legacyRemoved.test.ts`, `src/shell/shellBoundary.test.ts`, `src/view/componentBoundary.test.ts` | the repository guards (below) |
 
-### E2E Tests (Playwright)
+Time in tests is the fake `Clock` from `src/clock/fakeClock.ts`, advanced explicitly; a test never patches
+global timers.
 
-End-to-end tests verify complete user flows. Located in `tests/` directory.
+### Guards
 
-**Running E2E tests:**
+- Timer rule: ESLint (`eslint.config.js`) forbids `Date.now()`, `setTimeout` and the other direct timers in
+  all of `src/` except `src/clock`; `src/clock/clock-lint-rule.test.ts` proves the rule fires.
+- Import rule: `src/components` and `src/shell` import no data source.
+- `src/legacyRemoved.test.ts`: no legacy route or gate parser, no import of a deleted module.
+- `src/repoGuards.test.ts`: no import from the OpenCanoeTiming scope other than `@opencanoetiming/c123-contract`
+  and `@opencanoetiming/timing-design-system`, and no test that imports a gate-string parser, a merge helper,
+  an interpretation helper or a finish detector. This is a heuristic on imports and names; it matches nothing else.
+
+## Synthetic fixtures
+
+`tests/fixtures/synthetic/<id>.json`: a hydration step and the steps that follow, in the contract's own
+shapes. `?source=fixture&fixture=<id>` plays one without a server. The helper `openFixture`
+(`tests/helpers/fixture-page.ts`) installs the page clock, opens the tablet and plays the first N steps by
+advancing that clock, so a state is reached by a step count, not by waiting.
+
+## Playwright specs (Playwright)
 
 ```bash
-# Run all E2E tests
-npm run test:e2e
-
-# Run with UI
-npm run test:ui
-
-# Run specific test file
+npm run test:e2e                          # all specs; starts the dev server on :5173 if none runs
 npx playwright test e2e.spec.ts
 ```
 
-**Test files:**
-
 | File | Description |
 |------|-------------|
-| `tests/e2e.spec.ts` | Core functionality on a fixture (status, settings, layout, accessibility) |
-| `tests/screenshots-static.spec.ts` | Static UI states (no server required) |
-| `tests/screenshots-with-data.spec.ts` | Race-data states on synthetic fixtures, asserted and compared to screenshots (no server) |
+| `tests/e2e.spec.ts` | core flow on a fixture (status, settings, layout, accessibility) |
+| `tests/reduced-motion.spec.ts` | compositor-driven animation stays behind `prefers-reduced-motion` |
+| `tests/screenshots-static.spec.ts` | states without data (no server) |
+| `tests/screenshots-with-data.spec.ts` | race-data states from fixtures, asserted in the DOM and compared to baselines |
 
-## Test Data
+CI runs the first four with `--ignore-snapshots`: the baselines are kept locally
+(`npx playwright test screenshots-with-data.spec.ts --update-snapshots`). The data specs assert their
+state in the DOM before each screenshot; none of them is skipped.
 
-### Static XML Captures
-
-XML files with complete race data. Useful for manual testing and understanding data structure.
-
-**Location:** `../c123-protocol-docs/captures/`
-
-**Files:**
-- `xboardtest02_jarni_v1.xml` - Spring slalom 2024
-- `2024-LODM-fin.xml` - LODM 2024 (complex race with Cross)
-
-**Usage with c123-server:**
+## Documentation screenshots
 
 ```bash
-# Terminal 1: Start c123-server with static XML
-cd ../c123-server
-npm start -- --xml ../c123-protocol-docs/captures/xboardtest02_jarni_v1.xml
-
-# Terminal 2: Start c123-scoring dev server
-npm run dev
+npx playwright install chromium   # once
+node scripts/take-screenshots.mjs [--port 5188] [--headed]
 ```
 
-**Limitations:** Static XML shows final race state only, no live updates.
+The script serves the tablet with Vite's API on its own port, plays fixtures on the page clock and writes
+`docs/screenshots/`. No server, no shell, the same in Git Bash and PowerShell. Run it after a visual change.
 
-### Live Recordings
+| Screenshot | Fixture | State |
+|------------|---------|-------|
+| `01-disconnected.png` | none | no server known |
+| `03-settings-panel.png`, `04-settings-keyboard.png`, `05-settings-display.png` | `slalom-k1m-one-run` | Settings tabs |
+| `07-race-selector.png` | `slalom-two-classes-two-days` | the race list |
+| `08-grid-finished.png`, `18-tablet-landscape.png`, `19-tablet-portrait.png` | `slalom-k1m-populated-grid` | the grid |
+| `09-grid-cell-focus.png`, `13-competitor-actions.png` | `slalom-k1m-populated-grid` | a focused cell; the context menu |
+| `14-check-progress.png`, `23-verification-states-*.png` | `slalom-k1m-check-stale-reverified` | checks and the footer |
+| `15-check-stale.png` | `slalom-k1m-check-stale-reverified` | a stale check |
+| `16-flag-open.png` | `slalom-k1m-flag-raised-resolved` | an open flag |
+| `17-write-pending.png` | `slalom-k1m-write-stays-pending` | a pending correction |
 
-Recorded race days (chunked JSONL, format v3), fetched from GitHub Releases on demand. Simulates a live race with competitors starting, on course, and finishing.
+`02-connecting.png` is written by `tests/screenshots-static.spec.ts`.
 
-**List available recordings:** `node tools/recordings-cli.js list` (in `../c123-protocol-docs`). Format and player documentation: `../c123-protocol-docs/recordings/README.md`.
+## Real-race check (tier 4, local)
 
-The screenshot pipeline uses `2026-04-19-jarni-ne-odp` (a two-day event, Saturday + Sunday).
+`npm run check:race` runs the built tablet against a c123-server dev environment that replays a recording.
+It is the one tier-4 script and is not part of CI (the recordings are not public). Setup and the run are
+in `CLAUDE.md`, "Real-race check".
 
-**Usage with player:**
-
-```bash
-# Terminal 1: Start player (emulates C123 on TCP:27333, writes the XML file)
-cd ../c123-protocol-docs
-node tools/recordings-cli.js fetch 2026-04-19-jarni-ne-odp
-node tools/player.js "$(node tools/recordings-cli.js path 2026-04-19-jarni-ne-odp)" \
-  --autoplay --xml-out /tmp/c123-replay.xml
-
-# Terminal 2: Start c123-server (connects to the player)
-cd ../c123-server
-npm start -- --host 127.0.0.1 --xml /tmp/c123-replay.xml --no-discovery --no-tray
-
-# Terminal 3: Start c123-penalty-check
-npm run dev
-```
-
-**Player options:**
-- `--speed 2` - 2x playback speed
-- `--start-at-race K1W_BR1_19` - Start at the beginning of a race
-- `--loop` - Continuous replay
-
-### Synthetic Fixtures in Playwright
-
-`?source=fixture&fixture=<id>` plays `tests/fixtures/synthetic/<id>.json` without a server. The helper `openFixture` (`tests/helpers/fixture-page.ts`) installs the page clock, opens the tablet and plays the first N steps after the hydration step by advancing that clock, so a state is reached by a step count, not by waiting. CI runs `screenshots-static.spec.ts`, `screenshots-with-data.spec.ts` and `e2e.spec.ts` with `--ignore-snapshots`; the screenshot baselines stay local (`--update-snapshots`).
-
-### Test Fixtures
-
-JSON fixtures for unit tests.
-
-**Location:** `src/test/fixtures/`
-
-**Files:**
-- `sample-data.ts` - Gate strings, configs, competitor data
-
-**Adding new fixtures:**
-
-1. Extract data from JSONL recording or XML capture
-2. Create typed fixture in `sample-data.ts`
-3. Use in tests via import
-
-## Screenshots
-
-Screenshots are used for documentation and visual regression.
-
-**Location:** `docs/screenshots/`
-
-**Generating screenshots:**
+## Debugging
 
 ```bash
-# Full pipeline: static screenshots, then player + c123-server + data screenshots
-./scripts/take-screenshots.sh
-
-# Static states only (no server)
-./scripts/take-screenshots.sh --static-only
-```
-
-Both need ports 27123 and 27333 free - static screenshots capture the disconnected state. Data tests whose preconditions aren't met (no server, no race data, no gate groups) are skipped and print a `[Skip]` line with the reason, rather than passing on an empty app. Override the replay with `RECORDING`, `START_RACE` and `SPEED` environment variables.
-
-**Current screenshots:**
-
-| Screenshot | Description |
-|------------|-------------|
-| `01-disconnected.png` | No connection state |
-| `02-connecting.png` | Connecting animation |
-| `03-settings-panel.png` | Settings modal (Server tab) |
-| `04-settings-keyboard.png` | Keyboard shortcuts tab |
-| `05-no-races.png` | Connected, no active races |
-| `07-race-selector.png` | Race dropdown with options |
-| `08-grid-finished.png` | Main grid with results |
-| `09-grid-cell-focus.png` | Focused penalty cell |
-| `10-grid-oncourse-section.png` | On-course section |
-| `11-gate-group-switcher.png` | Gate group buttons |
-| `12-gate-group-editor.png` | Gate group editor modal |
-| `13-competitor-actions.png` | Competitor context menu |
-| `14-check-progress.png` | Footer with check progress |
-| `15-mobile-view.png` | Mobile responsive layout |
-| `16-mobile-settings.png` | Settings on mobile |
-
-## Creating New Recordings
-
-Use the recorder tool to capture live C123 data:
-
-```bash
-cd ../c123-protocol-docs/tools
-node recorder.js <C123_IP>
-# Press Ctrl+C to stop
-# Output: recordings/rec-YYYY-MM-DDTHH-MM-SS.jsonl
-```
-
-## Debugging Tests
-
-### Playwright Debug Mode
-
-```bash
-# Run with browser visible
 npx playwright test --headed
-
-# Debug specific test
 npx playwright test e2e.spec.ts --debug
-
-# Generate trace
 npx playwright test --trace on
+npm test -- --reporter=verbose src/view/rows.test.ts
 ```
 
-### Vitest Debug
+## CI
 
-```bash
-# Run specific test with verbose output
-npm run test -- --reporter=verbose gates.test.ts
-```
-
-## CI/CD
-
-Tests are configured to run on CI but workflow is not yet implemented (see PLAN.md Faze 15.5).
-
-**Recommended CI steps:**
-
-1. `npm ci`
-2. `npm run lint`
-3. `npm run test`
-4. `npm run build`
-5. `npx playwright install --with-deps`
-6. `npm run test:e2e`
+`.github/workflows/ci.yml`: job `build` (lint, `tsc --noEmit`, unit tests, build) and job `e2e`
+(the four specs above with `--ignore-snapshots`).

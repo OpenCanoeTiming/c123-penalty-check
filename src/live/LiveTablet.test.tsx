@@ -84,7 +84,6 @@ beforeEach(() => {
   clock = createFakeClock(Date.parse('2027-04-04T10:30:01.234Z'))
 })
 afterEach(() => {
-  vi.useRealTimers()
   localStorage.clear()
 })
 
@@ -180,13 +179,9 @@ describe('LiveTablet on the server', () => {
     server.posts.push({ status: 202, body: accepted.write })
     await mountLive(server)
 
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     fireEvent.click(screen.getByRole('gridcell', { name: /^Gate 4, Bib 1,/ }))
-    act(() => {
-      vi.advanceTimersByTime(500)
-    })
+    act(() => clock.advance(500))
     fireEvent.keyDown(document.activeElement!, { key: '2' })
-    vi.useRealTimers()
     await flush()
 
     const posts = server.calls.filter((c) => c.method === 'POST')

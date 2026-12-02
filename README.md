@@ -2,13 +2,13 @@
 
 Web application for penalty verification and correction in canoe slalom timing with Canoe123 system.
 
-| Dark Mode | Tablet Layout |
-|:---------:|:-------------:|
-| ![Dark](docs/screenshots/dark.png) | ![Tablet](docs/screenshots/penalty-tablet-per-segment-light.png) |
+| Dark Mode | Light Mode |
+|:---------:|:----------:|
+| ![Dark](docs/screenshots/23-verification-states-dark.png) | ![Light](docs/screenshots/23-verification-states-light.png) |
 
 ## Overview
 
-C123 Penalty Check is a React-based web application designed for ergonomic penalty verification during canoe slalom competitions. It connects to c123-server which bridges communication with the Canoe123 timing system.
+C123 Penalty Check is a React-based web application designed for ergonomic penalty verification during canoe slalom competitions. It connects to c123-server, which bridges communication with the Canoe123 timing system, on the server's on-site contract (c123-server `docs/arch/CONTRACTS.md` §7).
 
 ### Key Features
 
@@ -25,9 +25,14 @@ graph LR
     PC[c123-penalty-check]
     SRV[c123-server :27123]
 
-    SRV -->|"WebSocket /ws<br/>OnCourse, Results,<br/>RaceConfig, Schedule"| PC
-    PC -->|"REST POST /api/c123/*<br/>scoring, remove-from-course,<br/>timing"| SRV
+    SRV -->|"REST reads, then<br/>WebSocket /ws"| PC
+    PC -->|"one penalty write,<br/>checks and flags"| SRV
 ```
+
+The server reads Attempts, gates, results and the on-course set from Canoe123 and delivers them in the
+contract's shapes; the tablet shows them and never interprets them. The one write to the timing data is a
+penalty of 0, 2 or 50 on a finished, closed run. Checks and flags are kept by the server, so every tablet
+sees them. See [docs/API.md](docs/API.md).
 
 ## Prerequisites
 
@@ -52,35 +57,19 @@ The app runs at `http://localhost:5173` by default.
 
 ### With c123-server
 
-```bash
-# Terminal 1: Start c123-server
-cd ../c123-server
-npm start
+In `../c123-server`, `node scripts/dev-env.mjs --recording <id> [--speed N]` replays a recording and starts
+the on-site process; it prints the server's address. Stop it with `node scripts/dev-env.mjs --down`. Then
+`npm run dev` here and enter `<host>:<port>` of that address (without `http://`) in Settings, Server.
 
-# Terminal 2: Start c123-penalty-check
-cd ../c123-penalty-check
-npm run dev
-```
+### Without a server
 
-### Testing with sample data
+`http://localhost:5173/?source=fixture&fixture=slalom-k1m-populated-grid` plays a synthetic fixture from
+`tests/fixtures/synthetic/`; commands send nothing there.
 
-For testing without live Canoe123, use static XML or replay recordings:
+### Against a real race
 
-```bash
-# Option A: Static XML (shows final race state)
-cd ../c123-server
-npm start -- --xml ../c123-protocol-docs/captures/xboardtest02_jarni_v1.xml
-
-# Option B: Replay recording (simulates live race)
-cd ../c123-protocol-docs
-node tools/recordings-cli.js fetch 2026-04-19-jarni-ne-odp
-node tools/player.js "$(node tools/recordings-cli.js path 2026-04-19-jarni-ne-odp)" \
-  --autoplay --xml-out /tmp/c123-replay.xml
-
-# Then in another terminal:
-cd ../c123-server
-npm start -- --host 127.0.0.1 --xml /tmp/c123-replay.xml --no-discovery --no-tray
-```
+`npm run check:race` (tier 4, local) compares the grid with the server's reads on a replayed recording and
+round-trips a correction. Setup: [CLAUDE.md](CLAUDE.md), "Real-race check".
 
 ## Build
 
@@ -128,7 +117,7 @@ Output is in the `dist/` directory.
 
 Settings are stored in localStorage. Configure via Settings panel (Ctrl+,):
 
-- **Server URL**: WebSocket server address (default: `ws://localhost:27123`)
+- **Server URL**: server address (default: `ws://localhost:27123/ws`)
 - **Display options**: Theme (auto/light/dark), show start times
 - **Gate groups**: Custom gate groupings for segment-based verification
 
@@ -136,42 +125,19 @@ Settings are stored in localStorage. Configure via Settings panel (Ctrl+,):
 
 ```
 src/
-├── components/          # React components
-│   ├── CheckProgress/   # Verification progress indicator
-│   ├── CompetitorActions/  # DNS/DNF/CAP actions
-│   ├── ConnectionStatus/   # Server connection indicator
-│   ├── EmptyState/      # Empty state displays
-│   ├── ErrorBoundary/   # Error handling
-│   ├── GateGroupEditor/ # Gate group configuration
-│   ├── Header/          # App header with race selector
-│   ├── Layout/          # Main layout
-│   ├── OnCourseGrid/    # On-course competitors grid
-│   ├── RaceSelector/    # Race/category selection dropdown
-│   ├── ResultsGrid/     # Main penalty grid with results
-│   ├── Settings/        # Settings panel
-│   ├── SortSelector/    # Results sorting options
-│   ├── TimingPanel/     # Manual timing controls
-│   └── Toast/           # Notification toasts
-├── hooks/               # React hooks
-│   ├── useC123WebSocket.ts    # WebSocket connection
-│   ├── useCheckedState.ts     # Verification state
-│   ├── useConnectionStatus.ts # Connection status
-│   ├── useFocusNavigation.ts  # Grid navigation
-│   ├── useGateGroups.ts       # Gate grouping with segments
-│   ├── useKeyboardInput.ts    # Keyboard handling
-│   ├── useSchedule.ts         # Race schedule parsing
-│   ├── useScoring.ts          # Scoring API
-│   └── useSettings.ts         # App settings
-├── services/            # API services
-│   ├── coursesApi.ts    # Course segments API
-│   └── scoringApi.ts    # Scoring REST API
-├── types/               # TypeScript types
-│   ├── c123server.ts    # WebSocket message types
-│   ├── gateGroups.ts    # Gate group types
-│   ├── scoring.ts       # Scoring types
-│   └── ui.ts            # UI state types
-└── utils/               # Utility functions
-    └── gates.ts         # Gate parsing utilities
+├── components/   # presentation: ResultsGrid, RaceSelector, FlagDialog, CheckProgress, Settings, ...
+├── shell/        # TabletShell: renders a TabletView, calls TabletActions
+├── view/         # view-model: the store's state as rows, races, checks, flags, write states
+├── store/        # entity store: hydration and per-field deltas
+├── transport/    # REST hydration, /ws handshake, liveness, error codes
+├── commands/     # penalty, check and flag requests
+├── write/        # tracking of a correction until the server resolves it
+├── fixture/      # fixture source and stepper (?source=fixture)
+├── live/         # LiveTablet: the transport mounted on the shell
+├── clock/        # Clock, production and fake: the only place that calls real timers
+├── hooks/  services/  types/  utils/  styles/
+tests/            # Playwright specs and synthetic fixtures
+scripts/          # race-check.mjs (tier 4), take-screenshots.mjs
 ```
 
 ## Related Projects

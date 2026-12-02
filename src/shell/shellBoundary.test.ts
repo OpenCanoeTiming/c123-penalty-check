@@ -1,8 +1,7 @@
 /**
  * The shell is presentational: it renders a TabletView and calls
  * TabletActions, and it reaches no data source of its own. Whatever produces
- * the view - the legacy container today, the view-model later - is mounted
- * outside src/shell.
+ * the view (the view-model) is mounted outside src/shell.
  */
 import { describe, it, expect } from 'vitest'
 

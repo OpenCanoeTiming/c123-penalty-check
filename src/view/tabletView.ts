@@ -1,9 +1,8 @@
 /**
  * Presentation types the tablet's components render.
  *
- * The components import these and no wire type: whatever produces the data
- * (today the legacy adapter, later the view-model) turns its source into
- * these shapes, and the components only lay them out.
+ * The components import these and no wire type: the view-model turns its
+ * source into these shapes, and the components only lay them out.
  */
 
 import type { PenaltyValue } from '../types/scoring'
@@ -53,7 +52,7 @@ export interface GridRow {
   disabled: boolean
   /** Per gate position: check state, open flag, write state. */
   gateStates: GridGateState[]
-  /** Whether a penalty write is offered for the row, and why not; absent on the legacy path. */
+  /** Whether a penalty write is offered for the row, and why not; absent when a row is built without it. */
   writable?: Writability
 }
 

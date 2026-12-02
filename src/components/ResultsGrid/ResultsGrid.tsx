@@ -229,7 +229,6 @@ const SCROLL_PADDING = 4 // Padding when cell is at edge
 const SCROLLBAR_WIDTH = 14 // Approximate scrollbar width
 const SCROLL_BUFFER = 18 // Extra buffer to ensure visibility
 
-/** Why a row takes no penalty write, as shown; null when it takes one (or on the legacy path). */
 /** Class of a row in the cell table: result mark, read-only, and the loud run-open variant. */
 function contentRowClass(row: GridRow, isDisabled: boolean): string | undefined {
   const classes = [
