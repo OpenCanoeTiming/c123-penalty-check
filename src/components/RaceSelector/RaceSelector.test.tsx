@@ -62,7 +62,7 @@ describe('RaceSelector verification indicator', () => {
 
   // "Done" is derived here from checked/total, not taken as a given flag
   // (see the comment on raceCheckIndicator in RaceSelector.tsx). checked
-  // exceeding total should never happen from a correct getRaceProgress, but
+  // exceeding total should never happen from a correct progressOf, but
   // this guards the derivation itself: exact equality, not `checked >= total`.
   it('does not mark a race done when checked exceeds total', () => {
     render(<RaceSelector {...base} races={[buildRace({ progress: { checked: 9, total: 8, openFlags: 0 } })]} />)
@@ -71,7 +71,7 @@ describe('RaceSelector verification indicator', () => {
   })
 
   // Pins the new rule: an unresolved flag must keep a fully-checked race
-  // from reading done, same as getRaceProgress (src/hooks/useChecks.ts).
+  // from reading done, same as progressOf (src/view/progress.ts).
   // Falls through to the ratio branch, same as the "checked exceeds total"
   // case above - the tick is reserved for "nothing left to look at".
   it('does not mark a race done while an open flag remains, even with every gate checked', () => {

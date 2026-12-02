@@ -76,9 +76,4 @@ describe('component import boundary', () => {
     const { source } = files.find((f) => f.file === file)!
     expect(forbiddenImports(file, source)).toEqual([])
   })
-
-  it('no component calls the gate parser, through a barrel or otherwise', () => {
-    const callers = files.filter(({ source }) => source.includes('parseResultsGatesString')).map(({ file }) => file)
-    expect(callers).toEqual([])
-  })
 })

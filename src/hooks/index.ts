@@ -2,8 +2,6 @@
  * Hook exports
  */
 
-export { useC123WebSocket, type ConnectionState, type UseC123WebSocketOptions } from './useC123WebSocket'
-export { useSchedule, type ProcessedRace, type RaceStatus, type UseScheduleReturn } from './useSchedule'
 export {
   useFocusNavigation,
   type FocusPosition,
@@ -18,23 +16,10 @@ export {
   type KeyboardInputResult,
 } from './useKeyboardInput'
 export {
-  useScoring,
-  type PendingOperation,
-  type ScoringState,
-  type UseScoringReturn,
-} from './useScoring'
-export {
   useGateGroups,
   type UseGateGroupsOptions,
   type UseGateGroupsReturn,
 } from './useGateGroups'
-export {
-  useChecks,
-  isProgressDone,
-  type UseChecksReturn,
-  type ProgressRow,
-  type RaceProgress,
-} from './useChecks'
 export {
   useSettings,
   type Settings,

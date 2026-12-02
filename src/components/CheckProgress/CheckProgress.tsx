@@ -1,5 +1,5 @@
 import { ProgressBar } from '@opencanoetiming/timing-design-system'
-import { isProgressDone } from '../../hooks'
+import { isProgressDone } from '../../view/progress'
 import type { CheckProgressView } from '../../view/tabletView'
 import './CheckProgress.css'
 
@@ -25,7 +25,7 @@ export function CheckProgress({
   }
 
   // Same verdict as the race-switcher tick (RaceSelector.tsx) - both call
-  // isProgressDone (src/hooks/useChecks.ts) instead of each keeping their
+  // isProgressDone (src/view/progress.ts) instead of each keeping their
   // own "checked === total" copy, so a race with an unresolved flag can't
   // render green here while the switcher withholds its own tick right next
   // to it.

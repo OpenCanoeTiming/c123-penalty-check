@@ -15,7 +15,7 @@ describe('CheckProgress', () => {
     expect(screen.getByText('5/5')).toHaveClass('check-progress__text--complete')
   })
 
-  // Pins the same rule as getRaceProgress (src/hooks/useChecks.ts) and
+  // Pins the same rule as progressOf (src/view/progress.ts) and
   // RaceSelector's race-switcher tick, via the shared isProgressDone: the
   // footer bar must not read "complete" (green, checkmark styling) while a
   // flag on a counted gate is still open, even once every gate is checked -

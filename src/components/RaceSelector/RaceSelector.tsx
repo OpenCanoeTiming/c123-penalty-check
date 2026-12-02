@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { Select, Button } from '@opencanoetiming/timing-design-system'
-import { isProgressDone } from '../../hooks'
+import { isProgressDone } from '../../view/progress'
 import type { RaceOption } from '../../view/tabletView'
 import styles from './RaceSelector.module.css'
 
@@ -29,14 +29,13 @@ interface RaceSelectorProps {
  * accessible name) exactly the way they would anyway.
  *
  * "Done" is a presentation decision (tick vs. ratio), made from the raw
- * counts via the shared `isProgressDone` (src/hooks/useChecks.ts) rather
+ * counts via the shared `isProgressDone` (src/view/progress.ts) rather
  * than a precomputed flag accepted as given: this indicator is the
  * operator's signal that a race is safe to finalize, so a false "done" is
  * the worst possible failure mode this feature can produce. `isProgressDone`
- * is the one place that verdict is decided - getRaceProgress's own `done`
- * and CheckProgress's footer-bar "complete" both call the same function on
- * the same shape of counts, so there is exactly one formula to get right,
- * not three that could individually drift. A race that is fully checked but
+ * is the one place that verdict is decided - CheckProgress's footer-bar
+ * "complete" calls the same function on the same shape of counts, so there
+ * is exactly one formula to get right, not copies that could drift. A race that is fully checked but
  * still has an open flag falls through to the ratio branch rather than the
  * tick - it is not done, and the ratio at least doesn't claim otherwise.
  */
