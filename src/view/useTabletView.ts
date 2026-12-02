@@ -5,6 +5,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { StoreState } from '../store/store'
+import type { ResultsSortOption } from '../types/ui'
 import { selectTabletView } from './selectTabletView'
 import { DEFAULT_TABLET_POLICY, type TabletPolicy } from './tabletPolicy'
 import type { TabletActions, TabletView } from './tabletView'
@@ -27,14 +28,18 @@ const NOT_YET = 'Not available yet'
 
 export function useTabletView(
   source: StoreSource,
-  policy: TabletPolicy = DEFAULT_TABLET_POLICY
+  policy: TabletPolicy = DEFAULT_TABLET_POLICY,
+  sortBy: ResultsSortOption = 'startOrder'
 ): { view: TabletView; actions: TabletActions } {
   const [store, setStore] = useState<StoreState | null>(null)
   const [judgeChoice, setJudgeChoice] = useState<string | null>(readRemembered)
 
   useEffect(() => source(setStore), [source])
 
-  const view = useMemo(() => selectTabletView(store, { judgeChoice }, policy), [store, judgeChoice, policy])
+  const view = useMemo(
+    () => selectTabletView(store, { judgeChoice }, policy, sortBy),
+    [store, judgeChoice, policy, sortBy]
+  )
 
   const selectRace = useCallback((raceId: string) => {
     setJudgeChoice(raceId)

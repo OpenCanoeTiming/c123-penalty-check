@@ -95,6 +95,7 @@ export type NoGridReason =
   | 'select-race'
   | 'no-competitors'
   | 'loading-course'
+  | 'no-course'
 
 /** The main area: the grid of the selected race, or the reason there is none. */
 export type TabletContent =
