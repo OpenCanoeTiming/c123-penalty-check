@@ -305,8 +305,10 @@ async function until(page, want, check, ms = 8000) {
  * seen otherwise: for the first correction the frames from its confirmation on are delivered to the page `hold.ms` later, in order.
  */
 const hold = { ms: 0 }
-async function newPage(browser, o, sortBy) {
+async function newPage(browser, o, sortBy, withClock = false) {
   const context = await browser.newContext({ viewport: { width: 1366, height: 900 } })
+  // The page's clock can be set to the process's (part 2); installed before the page loads, time keeps flowing.
+  if (withClock) await context.clock.install()
   // While `hold.ms` > 0, from the first confirmed write on, every frame to the page is delayed by it, in order.
   await context.routeWebSocket(/\/ws$/, (ws) => {
     const server = ws.connectToServer()
@@ -454,10 +456,12 @@ async function run(browser, o) {
       const { dom, diffs } = await until(page, exp.rows.length, async (d) => diffGrid(p.phaseId, d, exp), 4000)
       if ((await digestPhase(p.phaseId)) !== withoutObservedAt(exp.attempts)) fail(P, `${p.phaseId}: the server's Attempts changed during the read`)
       for (const d of diffs) fail(P, d)
+      if (exp.attempts.length > 0 && exp.rows.length === 0) fail(P, `${p.phaseId}: ${exp.attempts.length} Attempts but no expected rows (course unknown?)`)
       rowsTotal += dom.rows.length
       cellsTotal += dom.rows.reduce((n, r) => n + r.cells.length, 0)
       log(`  ${p.phaseId}: ${exp.rows.length} rows expected, ${dom.rows.length} shown${diffs.length ? `, ${diffs.length} differences` : ''}`)
     }
+    if (rowsTotal === 0 || cellsTotal === 0) fail(P, 'nothing was compared: 0 rows or 0 gate cells in total')
     log(`  ${world.listed.length} races, ${rowsTotal} rows, ${cellsTotal} gate cells compared (bib, name, result or mark, penalty sum, gate cells, gate columns)`)
     await page.context().close()
 
@@ -477,7 +481,7 @@ async function run(browser, o) {
   // ---- 2. write round trip -----------------------------------------------------------------------------------------------------
   log('\n== 2. Write round trip')
   const phaseId = pair.phaseId
-  const page = await newPage(browser, o, 'startOrder')
+  const page = await newPage(browser, o, 'startOrder', true)
   const onCourse = new Set((await rest('/api/oncourse')).attempts.map((a) => a.attemptId))
   const exp0 = await expectedGrid(world, phaseId, 'startOrder')
   const candidates = exp0.attempts
@@ -582,21 +586,17 @@ async function run(browser, o) {
       const m = /pending (\d+) s/.exec(t ?? '')
       return m ? Number(m[1]) : null
     }
+    // The age is the page's clock minus the write's `submittedAt` on the process's clock. At a speed above 1 the process's clock runs
+    // ahead of the page's, so the page's clock is set to the process's (the write's `submittedAt` plus 2 s) before the age is read twice.
+    const submitted = Date.parse((await getJson(SERVER, `/api/writes/${second.writeId}`)).body.submittedAt)
+    const pageNow = await page.evaluate(() => Date.now())
+    await page.clock.setSystemTime(submitted + 2000)
+    await sleep(1500)
     const a1 = await age()
     await sleep(12000)
     const a2 = await age()
-    // The age is the page's clock minus the write's `submittedAt` on the process's clock. At a speed above 1 the process's clock runs
-    // ahead of the page's, the age stays 0 and cannot grow: its growth is then not proven by this run (it is the speed-1 part).
-    const submitted = Date.parse((await getJson(SERVER, `/api/writes/${second.writeId}`)).body.submittedAt)
-    const pageNow = await page.evaluate(() => Date.now())
-    const ahead = submitted > pageNow
-    if (ahead) {
-      if (a1 !== 0 || a2 !== 0) fail(P2, `echo off: the process's clock is ahead of the page's by ${Math.round((submitted - pageNow) / 1000)} s, yet the age reads ${a1} and ${a2} s`)
-      ageNote = `age ${a1} s then ${a2} s: the process's clock runs ${Math.round((submitted - pageNow) / 1000)} s ahead of the page's at speed ${SPEED}, so the age cannot grow here (not proven by this run)`
-    } else {
-      if (a1 === null || a2 === null || a2 < a1 + 10) fail(P2, `echo off: the pending age went from ${a1} to ${a2} s over 12 s`)
-      ageNote = `age ${a1} s then ${a2} s`
-    }
+    if (a1 === null || a2 === null || a2 < a1 + 10) fail(P2, `echo off: the pending age went from ${a1} to ${a2} s over 12 s`)
+    ageNote = `age ${a1} s then ${a2} s (the page's clock set to the process's, which ran ${Math.round((submitted - pageNow) / 1000)} s ahead at speed ${SPEED})`
     await page.keyboard.press('Escape')
     const w = (await getJson(SERVER, `/api/writes/${second.writeId}`)).body
     if (!w || w.status !== 'pending') fail(P2, `echo off: GET /api/writes/${second.writeId} reads ${JSON.stringify(w)} instead of pending`)
