@@ -16,7 +16,10 @@ import { ResultsGrid } from './ResultsGrid'
 // (review of #196, note 4).
 
 HTMLElement.prototype.scrollBy = HTMLElement.prototype.scrollBy || vi.fn()
-afterEach(() => localStorage.clear())
+afterEach(() => {
+  vi.useRealTimers()
+  localStorage.clear()
+})
 
 const course: GridCourse = { gates: [11, 12, 13, 14].map((number) => ({ number, upstream: false })) }
 
@@ -46,6 +49,13 @@ function renderGrid(rows: GridRow[]) {
 
 const press = (key: string) => fireEvent.keyDown(document.activeElement!, { key })
 const focusFirstCell = () => fireEvent.click(screen.getAllByRole('gridcell')[0])
+// A single tap selects once the multi-tap window has passed (real timers, or the fake ones when installed).
+const select = (cell: HTMLElement) => {
+  fireEvent.click(cell)
+  act(() => {
+    vi.advanceTimersByTime(500)
+  })
+}
 
 describe('the delivered value and the Course gate numbers', () => {
   it('shows every delivered value as it is, a team boat sum included, and only null as empty', () => {
@@ -61,7 +71,7 @@ describe('the delivered value and the Course gate numbers', () => {
       const onPenaltySubmit = renderGrid([row()])
       expect(screen.getAllByRole('columnheader', { name: /^Gate/ }).map((h) => h.textContent)).toEqual(['11', '12', '13', '14'])
       const cell = screen.getByRole('gridcell', { name: /^Gate 13, Bib 7,/ })
-      fireEvent.click(cell)
+      select(cell)
       press('2')
       expect(onPenaltySubmit).toHaveBeenCalledWith('r1', 13, 2)
     } finally {
@@ -189,19 +199,20 @@ describe('write states from a played fixture', () => {
   it('marks the target cell of a pending write and no other cell', () => {
     const m = mount('slalom-k1m-write-stays-pending')
     expect(cell('1', 4).getAttribute('aria-label')).not.toMatch(/pending/)
-    m.advance(40_000) // the write.updated of another tablet
+    m.advance(41_000) // the write.updated of another tablet
     expect(cell('1', 4).getAttribute('aria-label')).toMatch(/correction pending/)
     expect(cell('1', 3).getAttribute('aria-label')).not.toMatch(/pending/)
   })
 
   it('a row in the on-course set after its finish is read-only until the step that removes it', () => {
+    vi.useFakeTimers()
     const m = mount('slalom-k1m-one-run')
     // bib 3 is on course: not finished
-    fireEvent.click(cell('3', 1))
+    select(cell('3', 1))
     press('2')
     expect(screen.getByRole('status')).toHaveTextContent('not finished')
 
-    m.advance(Date.parse('2026-09-15T10:15:37.500Z') - Date.parse('2026-09-15T10:13:50.000Z') - 1_234) // bib 3 finishes, stays listed
+    m.advance(107_500) // bib 3 finishes, stays listed
     expect(cell('3', 1).closest('tr')!.className).toMatch(/runOpen/)
     press('2')
     expect(screen.getByRole('status')).toHaveTextContent('run still open')
