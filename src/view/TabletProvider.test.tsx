@@ -44,14 +44,14 @@ const bibs = () => screen.queryAllByRole('rowheader').map((cell) => cell.textCon
 const advance = (ms: number) => act(() => clock.advance(ms))
 
 describe('TabletProvider', () => {
-  it('renders the race list with its labels and the running marker, no classification, an unknown format verbatim', () => {
+  it('renders the race list with its labels, the running marker and the check progress, no classification, an unknown format verbatim', () => {
     mount()
     expect(options()).toEqual([
       'Select race...',
-      'K1 Men - 1st run (3.4.)',
+      'K1 Men - 1st run (3.4.) 0/12',
       'C1 Women Qualification (4.4.)',
-      '● K1 Men - 2nd run (4.4.)',
-      'C1 Women - ZZ9 (3.4.)',
+      '● K1 Men - 2nd run (4.4.) 0/4',
+      'C1 Women - ZZ9 (3.4.) 0/4',
     ])
   })
 
