@@ -13,10 +13,12 @@ import type {
   OnsiteEvent,
   Phase,
   PhaseAttemptsResponse,
+  PhaseChecksResponse,
   Standing,
   Timestamp,
   WsMessage,
 } from '@opencanoetiming/c123-contract'
+import { applyCheck, applyFlag, hydrateWorkflow, putWrite, type WorkflowState } from './workflow'
 
 export type OnCourseSet = {
   attemptIds: string[] // upstream's order, as sent
@@ -24,7 +26,7 @@ export type OnCourseSet = {
   asOf: Timestamp | null
 }
 
-export type StoreState = {
+export type StoreState = WorkflowState & {
   event: OnsiteEvent | null
   classes: Readonly<Record<string, Class>> // by classId
   courses: Readonly<Record<string, Course>> // by courseId
@@ -44,6 +46,7 @@ export type Hydration = {
   attempts: PhaseAttemptsResponse[]
   standings: ClassStandingsResponse[]
   onCourse: OnCourseResponse
+  checks: PhaseChecksResponse[] // GET /api/phases/{phaseId}/checks
 }
 
 function byKey<T>(items: T[], key: (item: T) => string): Record<string, T> {
@@ -65,6 +68,7 @@ export function hydrate(h: Hydration): StoreState {
     ...h.entries,
     ...h.attempts,
     ...h.standings,
+    ...h.checks,
   ].map((b) => b.asOfSeq)
   return {
     event: h.event.event,
@@ -88,6 +92,7 @@ export function hydrate(h: Hydration): StoreState {
       featuredByUpstream: h.onCourse.featuredByUpstream,
       asOf: h.onCourse.asOf,
     },
+    ...hydrateWorkflow(h.checks),
     asOfSeq: Math.min(...asOfSeqs),
   }
 }
@@ -156,6 +161,12 @@ export function applyMessage(state: StoreState, msg: WsMessage): StoreState {
           asOf: msg.asOf,
         },
       }
+    case 'check.updated':
+      return applyCheck(state, msg.attemptId, msg.run, msg.gate, msg.check)
+    case 'flag.updated':
+      return applyFlag(state, msg.flag)
+    case 'write.updated':
+      return putWrite(state, msg.write)
     default:
       return state
   }

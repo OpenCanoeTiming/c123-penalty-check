@@ -8,6 +8,7 @@ import type {
   EventCurrentResponse,
   OnCourseResponse,
   PhaseAttemptsResponse,
+  PhaseChecksResponse,
   WsMessage,
 } from '@opencanoetiming/c123-contract'
 import { applyMessage, hydrate, type Hydration, type StoreState } from '../store/store'
@@ -24,6 +25,7 @@ export function hydrationFrom(fixtureId: string, responses: Record<string, unkno
   const entries: ClassEntriesResponse[] = []
   const attempts: PhaseAttemptsResponse[] = []
   const standings: ClassStandingsResponse[] = []
+  const checks: PhaseChecksResponse[] = []
   for (const [path, body] of Object.entries(responses)) {
     if (path === '/api/events/current') event = body as EventCurrentResponse
     else if (path === '/api/oncourse') onCourse = body as OnCourseResponse
@@ -31,11 +33,12 @@ export function hydrationFrom(fixtureId: string, responses: Record<string, unkno
     else if (/^\/api\/classes\/[^/]+\/entries$/.test(path)) entries.push(body as ClassEntriesResponse)
     else if (/^\/api\/classes\/[^/]+\/standings$/.test(path)) standings.push(body as ClassStandingsResponse)
     else if (/^\/api\/phases\/[^/]+\/attempts$/.test(path)) attempts.push(body as PhaseAttemptsResponse)
+    else if (/^\/api\/phases\/[^/]+\/checks$/.test(path)) checks.push(body as PhaseChecksResponse)
     else throw new Error(`fixture ${fixtureId}: the hydration step has a response under ${path}, which the store does not hydrate from`)
   }
   if (!event) throw new Error(`fixture ${fixtureId}: the hydration step needs /api/events/current`)
   if (!onCourse) throw new Error(`fixture ${fixtureId}: the hydration step needs /api/oncourse`)
-  return { event, phases, entries, attempts, standings, onCourse }
+  return { event, phases, entries, attempts, standings, onCourse, checks }
 }
 
 export type Stepper = {
