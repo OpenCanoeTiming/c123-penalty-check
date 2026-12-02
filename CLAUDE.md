@@ -270,3 +270,7 @@ Release-As: 2.0.0
 ```
 
 Venue fixes in the meantime go to `legacy/2026`.
+
+### Installing packages locally
+
+`@opencanoetiming/*` packages come from GitHub Packages and need a token with `read:packages`. Run `gh auth refresh -s read:packages` once, then install with `NODE_AUTH_TOKEN=$(gh auth token) npm ci`. CI uses the repository secret `NODE_AUTH_TOKEN` in the `build` and `e2e` jobs.
