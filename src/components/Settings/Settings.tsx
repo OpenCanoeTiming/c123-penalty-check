@@ -291,7 +291,6 @@ export function Settings({
                 <Shortcut keys={['0']} description="Clear / 0 penalty" />
                 <Shortcut keys={['2']} description="2s touch penalty" />
                 <Shortcut keys={['5']} description="50s missed gate" />
-                <Shortcut keys={['Delete']} description="Remove penalty" />
               </div>
 
               <div className="shortcuts-group">
