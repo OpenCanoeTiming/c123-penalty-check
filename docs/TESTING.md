@@ -51,9 +51,9 @@ npx playwright test e2e.spec.ts
 
 | File | Description |
 |------|-------------|
-| `tests/e2e.spec.ts` | Core functionality (connection, settings, layout, accessibility) |
+| `tests/e2e.spec.ts` | Core functionality on a fixture (status, settings, layout, accessibility) |
 | `tests/screenshots-static.spec.ts` | Static UI states (no server required) |
-| `tests/screenshots-with-data.spec.ts` | Screenshots with real data (requires player + c123-server) |
+| `tests/screenshots-with-data.spec.ts` | Race-data states on synthetic fixtures, asserted and compared to screenshots (no server) |
 
 ## Test Data
 
@@ -110,6 +110,10 @@ npm run dev
 - `--start-at-race K1W_BR1_19` - Start at the beginning of a race
 - `--loop` - Continuous replay
 
+### Synthetic Fixtures in Playwright
+
+`?source=fixture&fixture=<id>` plays `tests/fixtures/synthetic/<id>.json` without a server. The helper `openFixture` (`tests/helpers/fixture-page.ts`) installs the page clock, opens the tablet and plays the first N steps after the hydration step by advancing that clock, so a state is reached by a step count, not by waiting. CI runs `screenshots-static.spec.ts`, `screenshots-with-data.spec.ts` and `e2e.spec.ts` with `--ignore-snapshots`; the screenshot baselines stay local (`--update-snapshots`).
+
 ### Test Fixtures
 
 JSON fixtures for unit tests.
@@ -124,18 +128,6 @@ JSON fixtures for unit tests.
 1. Extract data from JSONL recording or XML capture
 2. Create typed fixture in `sample-data.ts`
 3. Use in tests via import
-
-## Mock Server
-
-For tests that need WebSocket but not real data:
-
-```bash
-npm run mock-server
-```
-
-This starts a minimal WebSocket server on port 27123 that sends Connected message and sample data.
-
-**Source:** `tests/mock-ws-server.ts`
 
 ## Screenshots
 
