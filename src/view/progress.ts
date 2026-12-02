@@ -28,3 +28,11 @@ export function progressOf(
     : 0
   return { checked, total: counted.length * course.gates.length, openFlags }
 }
+
+/**
+ * The one place "is this progress complete" is decided: every gate counted is checked and no open
+ * flag remains. The race-switcher tick (RaceSelector) and the footer bar (CheckProgress) both call it.
+ */
+export function isProgressDone(progress: { checked: number; total: number; openFlags: number }): boolean {
+  return progress.total > 0 && progress.checked === progress.total && progress.openFlags === 0
+}

@@ -79,28 +79,9 @@ C123 Penalty Check — web application for penalty verification and correction i
 
 ---
 
-## Communication with c123-server (legacy wire, until M4)
+## Communication with c123-server
 
-Target (M4): CONTRACTS §7.1–§7.4 and CLIENT-OBLIGATIONS "c123-penalty-check" — one penalty write with an `Idempotency-Key`, no status/mark write, checks and flags on the server; this section is retired with the migration.
-
-### WebSocket (reading data)
-
-Connection: `ws://<server>:27123/ws`
-
-| Type | Content | Usage |
-|------|---------|-------|
-| `OnCourse` | Competitors on course + penalties | Main data for grid |
-| `Results` | Category results | Historical data |
-| `RaceConfig` | Gate count, types (N/R) | Grid configuration |
-| `Schedule` | Race list + status | Category switching |
-
-### REST API (writing)
-
-```
-POST /api/c123/scoring           { "bib": "10", "gate": 5, "value": 2 }
-POST /api/c123/remove-from-course { "bib": "10", "reason": "DNS" }
-POST /api/c123/timing            { "bib": "10", "channelPosition": "Start" }
-```
+CONTRACTS §7.1–§7.4 and CLIENT-OBLIGATIONS "c123-penalty-check": one penalty write with an `Idempotency-Key`, no status/mark write, checks and flags on the server.
 
 ---
 

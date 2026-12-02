@@ -15,9 +15,8 @@
 # 1. Runs static screenshot tests (no server - they capture disconnected states)
 # 2. Fetches the recording and starts player.js (simulates C123 + XML file)
 # 3. Starts c123-server against the player
-# 4. Waits until a WebSocket client receives Schedule + Results
-# 5. Runs data screenshot tests (Playwright starts or reuses the Vite dev server)
-# 6. Cleans up everything it started
+# 4. Runs data screenshot tests (Playwright starts or reuses the Vite dev server)
+# 5. Cleans up everything it started
 #
 
 set -euo pipefail
@@ -134,11 +133,7 @@ setsid node dist/cli.js --host 127.0.0.1 --port "$C123_PORT" --xml "$XML_OUT" --
 SERVER_PGID=$!
 wait_for 30 "c123-server health" curl -sf "$SERVER_URL/health"
 
-echo "Step 4: Waiting for race data..."
-node "$SCRIPT_DIR/wait-for-server-data.cjs" "ws://127.0.0.1:$SERVER_PORT/ws" 90 \
-    || fail "No race data from the replay (logs: $LOG_DIR)"
-
-echo "Step 5: Running data screenshot tests..."
+echo "Step 4: Running data screenshot tests..."
 cd "$PROJECT_DIR"
 npx playwright test screenshots-with-data.spec.ts --reporter=list
 

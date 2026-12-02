@@ -1,26 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { GateGroup } from '../types/ui'
 import { ALL_GATES_GROUP } from '../types/ui'
-import type { C123RaceConfigData } from '../types/c123server'
 import {
   type GateGroupsConfig,
   DEFAULT_GATE_GROUPS_CONFIG,
-  type CourseSegment,
-  createGroupsFromSegments,
   createGateGroup,
   updateGateGroup as updateGateGroupUtil,
   removeGateGroup as removeGateGroupUtil,
   getNextGroupColor,
 } from '../types/gateGroups'
-import { fetchCourses, type CourseConfig } from '../services/coursesApi'
 
 // =============================================================================
 // Types
 // =============================================================================
 
 export interface UseGateGroupsOptions {
-  /** Race config to extract segments from (optional) */
-  raceConfig?: C123RaceConfigData | null
   /** Race ID for localStorage key scoping */
   raceId?: string | null
   /** localStorage key prefix */
@@ -28,22 +22,14 @@ export interface UseGateGroupsOptions {
 }
 
 export interface UseGateGroupsReturn {
-  /** All available groups (segments + custom) */
+  /** All available groups (all gates + custom) */
   allGroups: GateGroup[]
-  /** Segment-based groups from course splits */
-  segmentGroups: GateGroup[]
   /** User-defined custom groups */
   customGroups: GateGroup[]
   /** Currently active group (null = all gates) */
   activeGroup: GateGroup | null
   /** Active group ID */
   activeGroupId: string | null
-  /** Total number of gates in the race */
-  totalGates: number
-  /** Available courses from XML data */
-  availableCourses: CourseConfig[]
-  /** Whether courses are loading */
-  coursesLoading: boolean
 
   // Actions
   /** Set the active group by ID */
@@ -58,8 +44,6 @@ export interface UseGateGroupsReturn {
   clearCustomGroups: () => void
   /** Reset to default state (all gates) */
   reset: () => void
-  /** Reload courses from server */
-  reloadCourses: () => void
 }
 
 // =============================================================================
@@ -108,31 +92,11 @@ function saveToStorage(key: string, config: GateGroupsConfig): void {
 }
 
 // =============================================================================
-// Segment Parsing
-// =============================================================================
-
-/**
- * Create segments from course data splits
- * CourseConfig does not expose splits, so this always returns empty.
- */
-function createSegmentsFromCourse(
-  _course?: CourseConfig,
-  _totalGates?: number
-): CourseSegment[] {
-  // CourseConfig does not expose splits, so this always returns empty.
-  // Placeholder for future enhancement when splits are available.
-  void _course
-  void _totalGates
-  return []
-}
-
-// =============================================================================
 // Hook Implementation
 // =============================================================================
 
 export function useGateGroups(options: UseGateGroupsOptions = {}): UseGateGroupsReturn {
   const {
-    raceConfig = null,
     raceId = null,
     storageKeyPrefix = 'c123-penalty-check-gate-groups',
   } = options
@@ -147,8 +111,6 @@ export function useGateGroups(options: UseGateGroupsOptions = {}): UseGateGroups
   const [config, setConfig] = useState<GateGroupsConfig>(() =>
     loadFromStorage(storageKey)
   )
-  const [courses, setCourses] = useState<CourseConfig[]>([])
-  const [coursesLoading, setCoursesLoading] = useState(false)
 
   // Load from storage when race changes
   useEffect(() => {
@@ -161,45 +123,8 @@ export function useGateGroups(options: UseGateGroupsOptions = {}): UseGateGroups
     saveToStorage(storageKey, config)
   }, [storageKey, config])
 
-  // Fetch courses from server (manual reload only — App.tsx fetches courses on connect)
-  const loadCourses = useCallback(async () => {
-    setCoursesLoading(true)
-    try {
-      const courseMap = await fetchCourses()
-      setCourses(Array.from(courseMap.values()))
-    } catch {
-      setCourses([])
-    } finally {
-      setCoursesLoading(false)
-    }
-  }, [])
-
-  // Total gates from race config
-  const totalGates = raceConfig?.nrGates ?? 0
-
-  // Find the matching course by comparing gateConfig.
-  // CourseConfig.gateConfig already has S markers removed, so compare directly.
-  const selectedCourse = useMemo(() => {
-    if (!raceConfig?.gateConfig || courses.length === 0) {
-      return undefined
-    }
-    return courses.find((c) => c.gateConfig === raceConfig.gateConfig)
-  }, [courses, raceConfig])
-
-  // Create segments from course splits
-  const segments = useMemo(
-    () => createSegmentsFromCourse(selectedCourse, totalGates),
-    [selectedCourse, totalGates]
-  )
-
-  // Create segment-based groups
-  const segmentGroups = useMemo(() => createGroupsFromSegments(segments), [segments])
-
-  // All groups: ALL_GATES + segments + custom
-  const allGroups = useMemo(
-    () => [ALL_GATES_GROUP, ...segmentGroups, ...config.groups],
-    [segmentGroups, config.groups]
-  )
+  // All groups: ALL_GATES + custom
+  const allGroups = useMemo(() => [ALL_GATES_GROUP, ...config.groups], [config.groups])
 
   // Find active group
   const activeGroup = useMemo(() => {
@@ -259,12 +184,9 @@ export function useGateGroups(options: UseGateGroupsOptions = {}): UseGateGroups
     setConfig((prev) => ({
       ...prev,
       groups: [],
-      activeGroupId:
-        prev.activeGroupId && !segmentGroups.some((g) => g.id === prev.activeGroupId)
-          ? null
-          : prev.activeGroupId,
+      activeGroupId: null,
     }))
-  }, [segmentGroups])
+  }, [])
 
   const reset = useCallback(() => {
     setConfig(DEFAULT_GATE_GROUPS_CONFIG)
@@ -272,13 +194,9 @@ export function useGateGroups(options: UseGateGroupsOptions = {}): UseGateGroups
 
   return {
     allGroups,
-    segmentGroups,
     customGroups: config.groups,
     activeGroup,
     activeGroupId: config.activeGroupId,
-    totalGates,
-    availableCourses: courses,
-    coursesLoading,
 
     setActiveGroup,
     addGroup,
@@ -286,6 +204,5 @@ export function useGateGroups(options: UseGateGroupsOptions = {}): UseGateGroups
     removeGroup,
     clearCustomGroups,
     reset,
-    reloadCourses: loadCourses,
   }
 }
