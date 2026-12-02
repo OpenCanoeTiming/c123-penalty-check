@@ -24,8 +24,6 @@ export interface KeyboardInputOptions {
   onConfirm?: () => void
   /** Callback when edit is cancelled (Escape) */
   onCancel?: () => void
-  /** Callback when clear is requested (Delete/Backspace) */
-  onClear?: () => void
   /** Callback when help is requested (? or F1) */
   onHelp?: () => void
   /** Whether input is currently enabled */
@@ -56,7 +54,6 @@ const MULTI_DIGIT_DELAY = 300
  * - 50 keys = Missed gate (50 seconds) - when typed quickly
  * - Enter = Confirm
  * - Escape = Cancel
- * - Delete/Backspace = Clear value (sends null)
  * - ? or F1 = Show help
  */
 export function useKeyboardInput(
@@ -66,7 +63,6 @@ export function useKeyboardInput(
     onPenaltyInput,
     onConfirm,
     onCancel,
-    onClear,
     onHelp,
     enabled = true,
   } = options
@@ -195,24 +191,6 @@ export function useKeyboardInput(
         return true
       }
 
-      // Clear/Delete - sends null to clear the penalty
-      if (key === 'Delete' || key === 'Backspace') {
-        event.preventDefault()
-
-        // Cancel pending 5
-        if (pendingFiveRef.current) {
-          pendingFiveRef.current = false
-          if (fiveTimeoutRef.current) {
-            clearTimeout(fiveTimeoutRef.current)
-            fiveTimeoutRef.current = null
-          }
-        }
-
-        clearPendingValue()
-        onClear?.()
-        return true
-      }
-
       // Help
       if (key === '?' || key === 'F1') {
         event.preventDefault()
@@ -227,7 +205,6 @@ export function useKeyboardInput(
       onPenaltyInput,
       onConfirm,
       onCancel,
-      onClear,
       onHelp,
       clearPendingValue,
       submitFifty,

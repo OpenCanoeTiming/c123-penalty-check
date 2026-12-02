@@ -602,3 +602,43 @@
 @keyframes flagPulse {
   50% { box-shadow: inset 0 0 0 2px var(--color-error), 0 0 0 1px var(--color-error); }
 }
+
+/* ==========================================================================
+ * Write states (#197). Separate from the check states above: a pending
+ * correction is a dashed outline and a corner triangle, a waiting one a dotted
+ * outline; the digit stays the server's value.
+ * ========================================================================== */
+.writePending {
+  position: relative;
+  outline: 2px dashed var(--color-accent, var(--color-text-primary));
+  outline-offset: -3px;
+}
+
+.writePending::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  border-top: 9px solid var(--color-accent, var(--color-text-primary));
+  border-left: 9px solid transparent;
+}
+
+.writeWaiting {
+  outline: 2px dotted var(--color-text-secondary);
+  outline-offset: -3px;
+}
+
+/* A row that takes no penalty write: Canoe123 owns the value for now. */
+.content tr.readOnly td {
+  cursor: not-allowed;
+}
+
+/* The run is still open: dimmed with an amber edge until Canoe123 closes it. */
+.content tr.runOpen td {
+  box-shadow: inset 0 2px 0 var(--color-warning), inset 0 -2px 0 var(--color-warning);
+}
+
+.penaltyOther {
+  background: var(--color-error-subtle);
+  color: var(--color-error);
+}

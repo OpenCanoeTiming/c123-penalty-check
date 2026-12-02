@@ -22,7 +22,8 @@ import {
 } from 'react'
 import type { GateGroup } from '../../types/ui'
 import type { PenaltyValue } from '../../types/scoring'
-import type { FlagView, GateCheckState, GridCourse, GridRow } from '../../view/tabletView'
+import { NOT_WRITABLE_TEXTS } from '../../view/labels'
+import type { FlagView, GateCheckState, GateWriteState, GridCourse, GridRow } from '../../view/tabletView'
 import { useFocusNavigation, useKeyboardInput, useMultiTap } from '../../hooks'
 import { sectionGatesFor } from '../../utils'
 import { PenaltyContextMenu } from './PenaltyContextMenu'
@@ -45,6 +46,8 @@ interface PenaltyCellProps {
   /** This gate is the last gate of a section (independent of isBoundary - see sectionEndGates) */
   isSectionEnd: boolean
   checkState: GateCheckState
+  writeState: GateWriteState
+  readOnly: boolean
   onCellClick: (e: React.MouseEvent, rowIndex: number, colIndex: number) => void
   onMouseDown: (e: React.MouseEvent, rowIndex: number, colIndex: number) => void
   onMouseUp: () => void
@@ -80,6 +83,8 @@ const PenaltyCell = memo(function PenaltyCell({
   isBoundary,
   isSectionEnd,
   checkState,
+  writeState,
+  readOnly,
   onCellClick,
   onMouseDown,
   onMouseUp,
@@ -108,6 +113,11 @@ const PenaltyCell = memo(function PenaltyCell({
     className += ` ${styles.penaltyMiss}`
     value = '50'
     penaltyLabel = '50 seconds miss'
+  } else if (typeof pen === 'number') {
+    // Any other delivered value (a team boat's member sum, e.g. 4, 52, 100) is shown as it is.
+    className += ` ${styles.penaltyOther}`
+    value = String(pen)
+    penaltyLabel = `${pen} seconds`
   } else {
     className += ` ${styles.penaltyEmpty}`
   }
@@ -133,12 +143,23 @@ const PenaltyCell = memo(function PenaltyCell({
   if (checkState !== 'plain') className += ` ${styles[checkState]}`
 
   // Build aria-label: "Gate 5, Bib 10, clear" or "Gate 5, Bib 10, empty"
-  const ariaLabel = `Gate ${gateNumber}, Bib ${competitorBib}, ${penaltyLabel}`
+  // Write state: marked apart from every check state, and named for screen readers.
+  let writeLabel = ''
+  if (writeState === 'pending') {
+    className += ` ${styles.writePending}`
+    writeLabel = ', correction pending'
+  } else if (writeState === 'waiting-for-close') {
+    className += ` ${styles.writeWaiting}`
+    writeLabel = ', correction waiting for the run to close'
+  }
+
+  const ariaLabel = `Gate ${gateNumber}, Bib ${competitorBib}, ${penaltyLabel}${writeLabel}`
 
   return (
     <td
       role="gridcell"
       aria-label={ariaLabel}
+      aria-readonly={readOnly || undefined}
       tabIndex={isFocused ? 0 : -1}
       className={className}
       onClick={(e) => onCellClick(e, rowIndex, colIndex)}
@@ -206,6 +227,21 @@ const SCROLL_PADDING = 4 // Padding when cell is at edge
 const SCROLLBAR_WIDTH = 14 // Approximate scrollbar width
 const SCROLL_BUFFER = 18 // Extra buffer to ensure visibility
 
+/** Why a row takes no penalty write, as shown; null when it takes one (or on the legacy path). */
+/** Class of a row in the cell table: result mark, read-only, and the loud run-open variant. */
+function contentRowClass(row: GridRow, isDisabled: boolean): string | undefined {
+  const classes = [
+    isDisabled && styles.disabled,
+    readOnlyReasonOf(row) !== null && styles.readOnly,
+    row.writable && !row.writable.writable && row.writable.reason === 'run-open' && styles.runOpen,
+  ].filter(Boolean)
+  return classes.length > 0 ? classes.join(' ') : undefined
+}
+
+function readOnlyReasonOf(row: GridRow): string | null {
+  return row.writable && !row.writable.writable ? NOT_WRITABLE_TEXTS[row.writable.reason] : null
+}
+
 // Long press duration for context menu (ms)
 const LONG_PRESS_DURATION = 500
 
@@ -259,15 +295,21 @@ export function ResultsGrid({
   // Course
   const nrGates = course.gates.length
 
+  // The Course's gate number of a column position (the number the server addresses a gate by)
+  const numberAt = useCallback(
+    (gateIndex: number) => course.gates[gateIndex]?.number ?? gateIndex + 1,
+    [course]
+  )
+
   // Visible gates (filtered by active group)
   const visibleGateIndices = useMemo(() => {
     if (!activeGateGroup || activeGateGroup.gates.length === 0) {
       return Array.from({ length: nrGates }, (_, i) => i)
     }
     return activeGateGroup.gates
-      .map((g) => g - 1)
-      .filter((i) => i >= 0 && i < nrGates)
-  }, [activeGateGroup, nrGates])
+      .map((g) => course.gates.findIndex((cg) => cg.number === g))
+      .filter((i) => i >= 0)
+  }, [activeGateGroup, nrGates, course])
 
   // Detect group boundaries for visual separators
   const groupBoundaries = useMemo(() => {
@@ -275,8 +317,8 @@ export function ResultsGrid({
     if (customGroups.length === 0) return boundaries
 
     for (let i = 0; i < visibleGateIndices.length - 1; i++) {
-      const currentGate = visibleGateIndices[i] + 1
-      const nextGate = visibleGateIndices[i + 1] + 1
+      const currentGate = numberAt(visibleGateIndices[i])
+      const nextGate = numberAt(visibleGateIndices[i + 1])
 
       for (const group of customGroups) {
         const currentInGroup = group.gates.includes(currentGate)
@@ -289,7 +331,7 @@ export function ResultsGrid({
     }
 
     return boundaries
-  }, [visibleGateIndices, customGroups])
+  }, [visibleGateIndices, customGroups, numberAt])
 
   // Gates that end a section (the highest gate number in a group), among the
   // currently visible gates - independent of groupBoundaries. groupBoundaries
@@ -304,7 +346,7 @@ export function ResultsGrid({
     const ends = new Set<number>()
     if (customGroups.length === 0) return ends
 
-    const visibleGateSet = new Set(visibleGateIndices.map((i) => i + 1))
+    const visibleGateSet = new Set(visibleGateIndices.map(numberAt))
     for (const group of customGroups) {
       if (group.gates.length === 0) continue
       const lastGate = Math.max(...group.gates)
@@ -313,7 +355,7 @@ export function ResultsGrid({
       }
     }
     return ends
-  }, [visibleGateIndices, customGroups])
+  }, [visibleGateIndices, customGroups, numberAt])
 
   // Focus navigation
   const {
@@ -325,21 +367,33 @@ export function ResultsGrid({
     columnCount: visibleGateIndices.length,
   })
 
-  // Keyboard input for penalty values
+  // Announce a refused action; the invisible marker makes a repeat identical message change the text
+  const announce = useCallback((message: string) => {
+    setAnnouncement((prev) =>
+      prev.endsWith(ZERO_WIDTH_SPACE) ? message : message + ZERO_WIDTH_SPACE
+    )
+  }, [])
+
+  // Submit penalty for a specific cell. A row the server would not take a write for gets none: the
+  // reason is announced instead (CLIENT-OBLIGATIONS L187, L190).
+  const submitPenalty = useCallback(
+    (rowIndex: number, colIndex: number, value: PenaltyValue) => {
+      const row = sortedRows[rowIndex]
+      if (!row) return
+      const reason = readOnlyReasonOf(row)
+      if (reason !== null) {
+        announce(`Bib ${row.bib}: ${reason}`)
+        return
+      }
+      onPenaltySubmit(row.key, numberAt(visibleGateIndices[colIndex]), value)
+    },
+    [sortedRows, visibleGateIndices, onPenaltySubmit, numberAt, announce]
+  )
+
+  // Keyboard input for penalty values (0, 2, 5; there is no Delete, #194 choice 7)
   const { handleKeyDown: handleInputKeyDown } = useKeyboardInput({
     onPenaltyInput: (value: PenaltyValue) => {
-      const row = sortedRows[position.row]
-      if (!row) return
-      const gateIndex = visibleGateIndices[position.column]
-      const gate = gateIndex + 1
-      onPenaltySubmit(row.key, gate, value)
-    },
-    onClear: () => {
-      const row = sortedRows[position.row]
-      if (!row) return
-      const gateIndex = visibleGateIndices[position.column]
-      const gate = gateIndex + 1
-      onPenaltySubmit(row.key, gate, null)
+      submitPenalty(position.row, position.column, value)
     },
   })
 
@@ -354,7 +408,7 @@ export function ResultsGrid({
       if (!row) return true
 
       const gateIndex = visibleGateIndices[position.column]
-      const gate = gateIndex + 1
+      const gate = numberAt(gateIndex)
 
       if (e.shiftKey) {
         // Shift+Space only ever verifies - it must never be able to toggle a
@@ -393,6 +447,7 @@ export function ResultsGrid({
       position,
       visibleGateIndices,
       customGroups,
+      numberAt,
       onVerifySection,
       onToggleCheck,
     ]
@@ -474,18 +529,6 @@ export function ResultsGrid({
       onVerifySection?.(rowKey, sectionGatesFor(gate, customGroups))
     },
     [onVerifySection, customGroups]
-  )
-
-  // Submit penalty for a specific cell
-  const submitPenalty = useCallback(
-    (rowIndex: number, colIndex: number, value: PenaltyValue) => {
-      const row = sortedRows[rowIndex]
-      if (!row) return
-      const gateIndex = visibleGateIndices[colIndex]
-      const gate = gateIndex + 1
-      onPenaltySubmit(row.key, gate, value)
-    },
-    [sortedRows, visibleGateIndices, onPenaltySubmit]
   )
 
   // Multi-tap handler: 1=select, 2=0, 3=2, 4=50
@@ -645,7 +688,7 @@ export function ResultsGrid({
     ? visibleGateIndices[contextMenu.col]
     : undefined
   const contextMenuGate =
-    contextMenuGateIndex !== undefined ? contextMenuGateIndex + 1 : null
+    contextMenuGateIndex !== undefined ? numberAt(contextMenuGateIndex) : null
 
   // Whether the context menu's gate can be verified - mirrors
   // handleVerifyKeyDown's own check (raw value, not narrowed to
@@ -687,7 +730,7 @@ export function ResultsGrid({
       <div className={styles.groupsHeader} ref={groupsHeaderRef}>
         {customGroups.length > 0 &&
           visibleGateIndices.map((gateIndex) => {
-            const gateNum = gateIndex + 1
+            const gateNum = numberAt(gateIndex)
             const group = customGroups.find((g) => g.gates.includes(gateNum))
             const isFirstInGroup = group && group.gates[0] === gateNum
             const isActive = group && activeGateGroup?.id === group.id
@@ -736,7 +779,7 @@ export function ResultsGrid({
           <thead>
             <tr>
               {visibleGateIndices.map((gateIndex, colIndex) => {
-                const gateNum = gateIndex + 1
+                const gateNum = numberAt(gateIndex)
                 const isReverse = course.gates[gateIndex]?.upstream ?? false
                 const isFocused = colIndex === position.column
                 const isBoundary = groupBoundaries.has(gateNum)
@@ -771,9 +814,12 @@ export function ResultsGrid({
             {sortedRows.map((row, rowIndex) => {
               const isFocused = rowIndex === position.row
               const isDisabled = row.disabled
+              const reason = readOnlyReasonOf(row)
               const rowClasses = [
                 isFocused && styles.focused,
                 isDisabled && styles.disabled,
+                reason !== null && styles.readOnly,
+                row.writable && !row.writable.writable && row.writable.reason === 'run-open' && styles.runOpen,
               ]
                 .filter(Boolean)
                 .join(' ')
@@ -783,6 +829,7 @@ export function ResultsGrid({
                   key={row.key}
                   className={rowClasses || undefined}
                   role="row"
+                  title={reason ?? undefined}
                 >
                   <td
                     className={styles.colBib}
@@ -823,10 +870,11 @@ export function ResultsGrid({
               return (
                 <tr
                   key={row.key}
-                  className={isDisabled ? styles.disabled : undefined}
+                  className={contentRowClass(row, isDisabled)}
+                  title={readOnlyReasonOf(row) ?? undefined}
                 >
                   {visibleGateIndices.map((gateIndex, colIndex) => {
-                    const gateNum = gateIndex + 1
+                    const gateNum = numberAt(gateIndex)
                     const isFocused =
                       rowIndex === position.row && colIndex === position.column
                     const isColFocus =
@@ -854,6 +902,8 @@ export function ResultsGrid({
                         isBoundary={isBoundary}
                         isSectionEnd={isSectionEnd}
                         checkState={row.gateStates[gateIndex]?.check ?? 'plain'}
+                        writeState={row.gateStates[gateIndex]?.write ?? null}
+                        readOnly={readOnlyReasonOf(row) !== null}
                         onCellClick={handleCellClick}
                         onMouseDown={handleCellMouseDown}
                         onMouseUp={handleCellMouseUp}
@@ -886,6 +936,7 @@ export function ResultsGrid({
               : 'plain'
           }
           canVerify={contextMenuCanVerify}
+          readOnlyReason={contextMenuRow ? readOnlyReasonOf(contextMenuRow) : null}
           openFlag={
             contextMenuKey && contextMenuGate
               ? (contextMenuGateState?.openFlag ?? null)
