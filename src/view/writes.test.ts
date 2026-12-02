@@ -21,11 +21,12 @@ const run = (name: string, steps?: number) => {
 const BIB1 = 'K1M_BR1_6:1'
 
 describe('writeEntries', () => {
-  it('lists only this tablet’s own writes; a pending one with its age in whole seconds from submittedAt', () => {
+  it('lists only this tablet’s own writes; a pending one with its age in whole seconds from its receipt, not from submittedAt', () => {
     const h = run('slalom-k1m-write-stays-pending')
-    const now = Date.parse('2026-09-15T10:14:44.900Z')
-    expect(writeEntries(h.state, [], [], now)).toEqual([])
-    expect(writeEntries(h.state, ['w-0001'], [], now)).toEqual([
+    const receivedAt = Date.parse('2026-01-01T00:00:00.000Z') // far from submittedAt 2026-09-15T10:14:30Z
+    const now = receivedAt + 14_900
+    expect(writeEntries(h.state, [], [], now, { 'w-0001': receivedAt })).toEqual([])
+    expect(writeEntries(h.state, ['w-0001'], [], now, { 'w-0001': receivedAt })).toEqual([
       {
         id: 'write:w-0001',
         status: 'pending',
@@ -37,6 +38,11 @@ describe('writeEntries', () => {
         actions: ['send-again', 'dismiss'],
       },
     ])
+  })
+
+  it('a pending write not received yet is 0 s old', () => {
+    const h = run('slalom-k1m-write-stays-pending')
+    expect(writeEntries(h.state, ['w-0001'], [], Date.parse('2026-12-31T00:00:00Z'), {})[0].text).toBe('pending 0 s')
   })
 
   it.each([
