@@ -70,18 +70,25 @@ describe("tracker: this tablet's writes across a reload", () => {
     expect(tracker.ids()).toEqual(['w-1'])
   })
 
-  it('drops a write once it is resolved', async () => {
+  it('drops a write once it is confirmed, and keeps a mismatched and a superseded one until forgotten (#187)', async () => {
     const calls: Call[] = []
-    const tracker = createWriteTracker({
-      api: createApi(SERVER, routed({ '/api/writes/w-1': { status: 200, body: write('w-1', 'mismatched') } }, calls)),
-      storage: memoryStorage(),
-      onWrite: () => {},
-    })
-    tracker.remember(write('w-1', 'pending'))
+    const routes: Record<string, Reply> = {
+      '/api/writes/w-1': { status: 200, body: write('w-1', 'confirmed') },
+      '/api/writes/w-2': { status: 200, body: write('w-2', 'mismatched') },
+      '/api/writes/w-3': { status: 200, body: write('w-3', 'superseded') },
+    }
+    const tracker = createWriteTracker({ api: createApi(SERVER, routed(routes, calls)), storage: memoryStorage(), onWrite: () => {} })
+    for (const id of ['w-1', 'w-2', 'w-3']) tracker.remember(write(id, 'pending'))
     await tracker.refresh()
+    expect(tracker.ids()).toEqual(['w-2', 'w-3'])
     await tracker.refresh()
-    expect(calls).toHaveLength(1)
-    expect(tracker.ids()).toEqual([])
+    expect(calls.map((c) => c.url.slice(SERVER.length))).toEqual([
+      '/api/writes/w-1',
+      '/api/writes/w-2',
+      '/api/writes/w-3',
+      '/api/writes/w-2',
+      '/api/writes/w-3',
+    ])
   })
 
   it('drops the id on 404 write-not-found and keeps it when there was no answer', async () => {
@@ -102,5 +109,19 @@ describe("tracker: this tablet's writes across a reload", () => {
     const tracker = createWriteTracker({ api: createApi(SERVER, routed({}, [])), storage: memoryStorage(), onWrite: () => {} })
     tracker.remember(write('w-1', 'confirmed'))
     expect(tracker.ids()).toEqual([])
+  })
+
+  it('forgets a write the judge dismissed: a new tracker over the same storage does not read it again', async () => {
+    const storage = memoryStorage()
+    const calls: Call[] = []
+    const tracker = createWriteTracker({ api: createApi(SERVER, routed({}, calls)), storage, onWrite: () => {} })
+    tracker.remember(write('w-0001', 'pending'))
+    tracker.remember(write('w-0002', 'pending'))
+    tracker.forget('w-0001')
+    expect(tracker.ids()).toEqual(['w-0002'])
+    const routes: Record<string, Reply> = { '/api/writes/w-0002': { status: 200, body: write('w-0002', 'pending') } }
+    const reloaded = createWriteTracker({ api: createApi(SERVER, routed(routes, calls)), storage, onWrite: () => {} })
+    await reloaded.refresh()
+    expect(calls.map((c) => c.url)).toEqual([`${SERVER}/api/writes/w-0002`])
   })
 })

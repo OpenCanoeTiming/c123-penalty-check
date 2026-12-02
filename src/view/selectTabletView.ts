@@ -4,18 +4,29 @@
  */
 import type { StoreState } from '../store/store'
 import type { ResultsSortOption } from '../types/ui'
+import type { Correction } from '../write/corrections'
 import { choosePhase } from './phaseChoice'
 import { progressOf } from './progress'
 import { listRaces } from './races'
 import { toGridRows } from './rows'
 import type { TabletPolicy } from './tabletPolicy'
 import type { CheckProgressView, GridCourse, RaceOption, TabletContent, TabletView } from './tabletView'
+import { writeEntries } from './writes'
 
 /** What the judge has chosen on this tablet. */
 export type TabletSelection = {
   /** The Phase the judge picked, remembered while that Phase is listed; null when none. */
   judgeChoice: string | null
 }
+
+/** This tablet's corrections: its own writes by id, the corrections not yet a write, and the Clock's time. */
+export type TabletWrites = {
+  own: readonly string[]
+  corrections: readonly Correction[]
+  now: number
+}
+
+const NO_WRITES: TabletWrites = { own: [], corrections: [], now: 0 }
 
 /**
  * The course the selected Phase runs on; 'not-configured' when the Phase has no course or its course
@@ -47,7 +58,8 @@ function content(
   state: StoreState,
   raceCount: number,
   selected: string | null,
-  sortBy: ResultsSortOption
+  sortBy: ResultsSortOption,
+  corrections: readonly Correction[]
 ): TabletContent {
   if (raceCount === 0) return { kind: 'none', reason: 'no-races' }
   if (selected === null) return { kind: 'none', reason: 'select-race' }
@@ -56,7 +68,7 @@ function content(
   const course = courseOf(state, selected)
   if (course === null) return { kind: 'none', reason: 'loading-course' }
   if (course === 'not-configured') return { kind: 'none', reason: 'no-course' }
-  return { kind: 'grid', course, rows: toGridRows(state, attempts, course, sortBy) }
+  return { kind: 'grid', course, rows: toGridRows(state, attempts, course, sortBy, corrections) }
 }
 
 function progressOfSelected(races: RaceOption[], selected: string | null): CheckProgressView {
@@ -69,7 +81,8 @@ export function selectTabletView(
   store: StoreState | null,
   selection: TabletSelection,
   policy: TabletPolicy,
-  sortBy: ResultsSortOption = 'startOrder'
+  sortBy: ResultsSortOption = 'startOrder',
+  writes: TabletWrites = NO_WRITES
 ): TabletView {
   const empty = { progress: NO_PROGRESS, writes: [], verification: { state: 'pending' } as const }
   if (store === null) {
@@ -85,9 +98,9 @@ export function selectTabletView(
     connection: 'connected',
     races,
     selectedRaceId,
-    content: content(store, races.length, selectedRaceId, sortBy),
+    content: content(store, races.length, selectedRaceId, sortBy, writes.corrections),
     progress: progressOfSelected(races, selectedRaceId),
-    writes: [],
+    writes: writeEntries(store, writes.own, writes.corrections, writes.now),
     verification: { state: 'available' },
   }
 }

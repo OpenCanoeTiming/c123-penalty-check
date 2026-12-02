@@ -228,11 +228,15 @@ describe('toVerificationView', () => {
 })
 
 describe('toWriteViews', () => {
-  it('lists the operations in flight by id', () => {
+  it('lists the operations in flight as pending entries with their bib, nothing to act on', () => {
     const pending = new Map([
       ['a', { id: 'a', type: 'scoring' as const, bib: '1', timestamp: 1 }],
       ['b', { id: 'b', type: 'scoring' as const, bib: '2', timestamp: 2 }],
     ])
-    expect(toWriteViews(pending)).toEqual([{ id: 'a' }, { id: 'b' }])
+    const entry = { status: 'pending', rowKey: null, gate: null, value: null, text: 'pending', actions: [] }
+    expect(toWriteViews(pending)).toEqual([
+      { id: 'a', bib: '1', ...entry },
+      { id: 'b', bib: '2', ...entry },
+    ])
   })
 })

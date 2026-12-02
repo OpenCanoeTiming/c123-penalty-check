@@ -1,5 +1,6 @@
 // This tablet's unresolved writes across a reload (CONTRACTS §2.9, §7.3): their ids are kept in local
-// storage and read again with `GET /api/writes/{writeId}` after every handshake.
+// storage and read again with `GET /api/writes/{writeId}` after every handshake. An id leaves once its
+// write is confirmed or not found; a mismatched or superseded one stays until the judge dismisses it (#187).
 import type { WriteRequest } from '@opencanoetiming/c123-contract'
 import type { Api } from '../transport/api'
 
@@ -15,8 +16,10 @@ export type WriteTrackerOptions = {
 export type WriteTracker = {
   /** A WriteRequest of this tablet's own: kept while it is pending. */
   remember(write: WriteRequest): void
-  /** After every handshake: reads each kept write again; drops it once resolved or `write-not-found`. */
+  /** After every handshake: reads each kept write again; drops it once `confirmed` or `write-not-found`. */
   refresh(): Promise<void>
+  /** A write the judge dismissed: no longer kept, so no later handshake reads it again. */
+  forget(writeId: string): void
   ids(): string[]
 }
 
@@ -44,13 +47,14 @@ export function createWriteTracker(o: WriteTrackerOptions): WriteTracker {
           const r = await o.api.request<WriteRequest>('GET', `/api/writes/${encodeURIComponent(id)}`)
           if (r.ok) {
             o.onWrite(r.body)
-            if (r.body.status !== 'pending') drop(id)
+            if (r.body.status === 'confirmed') drop(id)
           } else if (r.error.code === 'write-not-found') {
             drop(id)
           }
         })
       )
     },
+    forget: drop,
     ids: read,
   }
 }

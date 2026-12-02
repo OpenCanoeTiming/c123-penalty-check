@@ -2,23 +2,41 @@
  * Feeds the tablet shell from a store source: holds the latest store state and the judge's choice,
  * and derives the TabletView through `selectTabletView`. In #181 the source is the fixture source;
  * the live source follows (#189). Checks and flags go to the server through `api` (CONTRACTS §7.4) and
- * show on its answer; without an `api` they are inert. Penalty writes come later.
+ * show on its answer; without an `api` they are inert. A penalty correction goes through the
+ * corrections (#186) and lives on as its WriteRequest (CONTRACTS §2.9, §7.3); the judge's own correction
+ * checks its gate per `policy.checkOnOwnWrite` (#194 choice 2).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { WriteRequest } from '@opencanoetiming/c123-contract'
+import type { Clock } from '../clock/clock'
+import { productionClock } from '../clock/productionClock'
 import { putCheck, removeCheck } from '../commands/checks'
 import { failureText, raiseFlag, resolveFlag } from '../commands/flags'
 import type { StoreState } from '../store/store'
-import { checkAt } from '../store/workflow'
+import { checkAt, putWrite } from '../store/workflow'
 import type { Api } from '../transport/api'
+import { createCorrections, type Correction, type Corrections } from '../write/corrections'
+import { createWriteTracker, type WriteTracker } from '../write/tracker'
+import { writable } from '../write/writable'
 import { answerCheck, answerFlag, answerRemoval, NO_ANSWERS, settle, withAnswers, type Answers } from './answers'
 import { presentedRun } from './gateState'
 import type { ResultsSortOption } from '../types/ui'
 import { selectTabletView } from './selectTabletView'
-import { DEFAULT_TABLET_POLICY, type TabletPolicy } from './tabletPolicy'
-import type { TabletActions, TabletView } from './tabletView'
+import { DEFAULT_TABLET_POLICY, TICK_PERIOD_MS, type TabletPolicy } from './tabletPolicy'
+import type { TabletActions, TabletView, WriteEntryAction } from './tabletView'
 
-/** Starts delivering store states to `onState`; returns stop. */
-export type StoreSource = (onState: (state: StoreState) => void) => () => void
+/**
+ * Starts delivering store states to `onState`, and `onLive` each time the transport reports `live`;
+ * returns stop.
+ */
+export type StoreSource = (onState: (state: StoreState) => void, onLive?: () => void) => () => void
+
+export type TabletViewOptions = {
+  /** The Clock a pending write ages on. */
+  clock?: Clock
+  /** Where this tablet's unresolved writes are kept across a reload. */
+  storage?: Pick<Storage, 'getItem' | 'setItem'>
+}
 
 /** Where the judge's choice is remembered, the same key as today. */
 const REMEMBERED_RACE_KEY = 'c123-penalty-check-selected-race'
@@ -34,6 +52,21 @@ function readRemembered(): string | null {
 const NOT_YET = 'Not available yet'
 const GONE = 'The competitor is no longer in the race.'
 
+/** `state` with the WriteRequests this tablet got as answers; a resolved write is never turned back (§2.9). */
+function withWrites(state: StoreState, answered: Readonly<Record<string, WriteRequest>>): StoreState {
+  return Object.values(answered).reduce(putWrite, state)
+}
+
+/** The target cell of a WriteRequest (§7.3: `{ gate, value }`). */
+function requestedCell(write: WriteRequest): { gate: number; value: 0 | 2 | 50 } | null {
+  const v = write.requestedValue as { gate?: unknown; value?: unknown } | null
+  if (typeof v !== 'object' || v === null || typeof v.gate !== 'number') return null
+  return v.value === 0 || v.value === 2 || v.value === 50 ? { gate: v.gate, value: v.value } : null
+}
+
+const attemptOf = (state: StoreState, phaseId: string, bib: string) =>
+  Object.values(state.attempts).find((a) => a.phaseId === phaseId && a.bib === bib)
+
 /** The penalty shown on gate `gate` of an Attempt; null for an empty gate. */
 function cellValue(state: StoreState, attemptId: string, gate: number): number | null {
   const gates = state.attempts[attemptId]?.gates
@@ -44,10 +77,17 @@ export function useTabletView(
   source: StoreSource,
   policy: TabletPolicy = DEFAULT_TABLET_POLICY,
   sortBy: ResultsSortOption = 'startOrder',
-  api?: Api
+  api?: Api,
+  options: TabletViewOptions = {}
 ): { view: TabletView; actions: TabletActions } {
+  const clock = options.clock ?? productionClock
+  const storage = options.storage ?? localStorage
   const [store, setStore] = useState<StoreState | null>(null)
   const [answers, setAnswers] = useState<Answers>(NO_ANSWERS)
+  /** WriteRequests the server answered this tablet with: `202`/`200` bodies and reads after a reload. */
+  const [answeredWrites, setAnsweredWrites] = useState<Record<string, WriteRequest>>({})
+  const [now, setNow] = useState(() => clock.now())
+  const [correctionList, setCorrectionList] = useState<Correction[]>([])
   const [judgeChoice, setJudgeChoice] = useState<string | null>(readRemembered)
   /** The latest store state the source delivered. */
   const latest = useRef<StoreState | null>(null)
@@ -55,30 +95,105 @@ export function useTabletView(
   const shownRef = useRef<StoreState | null>(null)
   /** Idempotency-Key of a flag submit not yet answered with success, by row and gate (CONTRACTS §1.5). */
   const flagKeys = useRef(new Map<string, string>())
-
-  useEffect(
-    () =>
-      source((state) => {
-        latest.current = state
-        setStore(state)
-        setAnswers((a) => settle(a, state))
-      }),
-    [source]
-  )
-
-  const shown = useMemo(() => (store === null ? null : withAnswers(store, answers)), [store, answers])
+  const policyRef = useRef(policy)
   useEffect(() => {
-    shownRef.current = shown
-  }, [shown])
-
-  const view = useMemo(
-    () => selectTabletView(shown, { judgeChoice }, policy, sortBy),
-    [shown, judgeChoice, policy, sortBy]
-  )
+    policyRef.current = policy
+  }, [policy])
+  /** Own writes whose gate is checked once they are confirmed (`checkOnOwnWrite: 'on-confirmed'`). */
+  const checkOnConfirmed = useRef(new Set<string>())
 
   const answer = useCallback((change: (a: Answers) => Answers) => {
     setAnswers((a) => settle(change(a), latest.current))
   }, [])
+
+  /** Checks the target gate of an own write; shown on the server's answer. */
+  const checkWritten = useCallback(
+    async (write: WriteRequest) => {
+      const cell = requestedCell(write)
+      if (!api || !cell) return
+      const result = await putCheck(api, write.target.phaseId, write.target.bib, cell.gate)
+      if (result.ok) answer((a) => answerCheck(a, result.body))
+    },
+    [api, answer]
+  )
+
+  const answerWrite = useCallback((write: WriteRequest) => {
+    setAnsweredWrites((held) => ({ ...held, [write.writeId]: write }))
+  }, [])
+
+  const tracker = useMemo<WriteTracker | null>(
+    () => (api ? createWriteTracker({ api, storage, onWrite: answerWrite }) : null),
+    [api, storage, answerWrite]
+  )
+  /** This tablet's own writes still listed: those kept from before a reload, then those of this session. */
+  const [own, setOwn] = useState<string[]>(() => tracker?.ids() ?? [])
+
+  const corrections = useMemo<Corrections | null>(() => {
+    if (!api) return null
+    const held: Corrections = createCorrections({
+      api,
+      clock,
+      onAccepted(write) {
+        tracker?.remember(write)
+        answerWrite(write)
+        setOwn((ids) => (ids.includes(write.writeId) ? ids : [...ids, write.writeId]))
+        const when = policyRef.current.checkOnOwnWrite
+        if (when === 'on-accept') void checkWritten(write)
+        else if (when === 'on-confirmed') checkOnConfirmed.current.add(write.writeId)
+      },
+      onChange: () => setCorrectionList(held.list()),
+    })
+    return held
+  }, [api, clock, tracker, answerWrite, checkWritten])
+  const correctionsRef = useRef(corrections)
+  const trackerRef = useRef(tracker)
+  useEffect(() => {
+    correctionsRef.current = corrections
+    trackerRef.current = tracker
+  }, [corrections, tracker])
+
+  useEffect(
+    () =>
+      source(
+        (state) => {
+          latest.current = state
+          setStore(state)
+          setAnswers((a) => settle(a, state))
+          correctionsRef.current?.observe(state)
+        },
+        () => void trackerRef.current?.refresh()
+      ),
+    [source]
+  )
+
+  // The Clock tick every display-lifetime rule is re-evaluated on (CLIENT-OBLIGATIONS L121).
+  useEffect(() => {
+    let handle = clock.setTimeout(function tick() {
+      setNow(clock.now())
+      handle = clock.setTimeout(tick, TICK_PERIOD_MS)
+    }, TICK_PERIOD_MS)
+    return () => clock.clearTimeout(handle)
+  }, [clock])
+
+  const shown = useMemo(
+    () => (store === null ? null : withWrites(withAnswers(store, answers), answeredWrites)),
+    [store, answers, answeredWrites]
+  )
+  useEffect(() => {
+    shownRef.current = shown
+    if (shown === null) return
+    for (const id of checkOnConfirmed.current) {
+      const write = shown.writes[id]
+      if (!write || write.status === 'pending') continue
+      checkOnConfirmed.current.delete(id)
+      if (write.status === 'confirmed') void checkWritten(write)
+    }
+  }, [shown, checkWritten])
+
+  const view = useMemo(
+    () => selectTabletView(shown, { judgeChoice }, policy, sortBy, { own, corrections: correctionList, now }),
+    [shown, judgeChoice, policy, sortBy, own, correctionList, now]
+  )
 
   const check = useCallback(
     async (rowKey: string, gate: number) => {
@@ -149,6 +264,43 @@ export function useTabletView(
     [api, answer]
   )
 
+  const submitPenalty = useCallback(
+    (rowKey: string, gate: number, value: 0 | 2 | 50 | null) => {
+      const state = shownRef.current
+      const attempt = state?.attempts[rowKey]
+      // the Attempt may have gone between the render and the call: nothing to write
+      if (!corrections || !state || !attempt || value === null) return
+      if (!writable(state, rowKey).writable) return
+      void corrections.submit(attempt, gate, value)
+    },
+    [corrections]
+  )
+
+  const writeAction = useCallback(
+    (entryId: string, action: WriteEntryAction) => {
+      if (entryId.startsWith('correction:')) {
+        const [attemptId, gate] = JSON.parse(entryId.slice('correction:'.length)) as [string, number]
+        corrections?.withdraw(attemptId, gate)
+        return
+      }
+      const writeId = entryId.slice('write:'.length)
+      const dismiss = () => {
+        tracker?.forget(writeId)
+        setOwn((ids) => ids.filter((id) => id !== writeId))
+      }
+      if (action === 'dismiss') return dismiss()
+      if (action !== 'send-again') return
+      const state = shownRef.current
+      const write = state?.writes[writeId]
+      const cell = write ? requestedCell(write) : null
+      const attempt = state && write ? attemptOf(state, write.target.phaseId, write.target.bib) : undefined
+      if (!corrections || !state || !cell || !attempt || !writable(state, attempt.attemptId).writable) return
+      void corrections.submit(attempt, cell.gate, cell.value) // a new correction, with a new key
+      dismiss()
+    },
+    [corrections, tracker]
+  )
+
   const selectRace = useCallback((raceId: string) => {
     setJudgeChoice(raceId)
     try {
@@ -161,13 +313,14 @@ export function useTabletView(
   const actions = useMemo<TabletActions>(
     () => ({
       selectRace,
-      submitPenalty: () => {},
+      submitPenalty,
       toggleCheck,
       verifySection,
       raiseFlag: raise,
       resolveFlag: resolve,
+      writeAction,
     }),
-    [selectRace, toggleCheck, verifySection, raise, resolve]
+    [selectRace, submitPenalty, toggleCheck, verifySection, raise, resolve, writeAction]
   )
 
   return { view, actions }

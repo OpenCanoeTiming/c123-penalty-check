@@ -3,9 +3,9 @@
  * no grid has its empty state, and a grid view renders the grid.
  */
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, within } from '@testing-library/react'
 import { TabletShell, type TabletShellProps } from './TabletShell'
-import type { NoGridReason, TabletActions, TabletView } from '../view/tabletView'
+import type { NoGridReason, TabletActions, TabletView, WriteView } from '../view/tabletView'
 import type { Settings } from '../hooks/useSettings'
 
 // jsdom doesn't implement scrollBy; the grid calls it when focus moves.
@@ -60,13 +60,14 @@ function actions(): TabletActions {
     verifySection: vi.fn(),
     raiseFlag: vi.fn().mockResolvedValue(null),
     resolveFlag: vi.fn().mockResolvedValue(null),
+    writeAction: vi.fn(),
   }
 }
 
-function renderShell(tabletView: TabletView) {
+function renderShell(tabletView: TabletView, tabletActions: TabletActions = actions()) {
   const props: TabletShellProps = {
     view: tabletView,
-    actions: actions(),
+    actions: tabletActions,
     settings,
     onSettingsChange: vi.fn(),
     onTestConnection: vi.fn(),
@@ -140,8 +141,39 @@ describe('TabletShell footer', () => {
     expect(screen.getByText('Load an XML file into the server first.')).toBeInTheDocument()
   })
 
-  it('shows the number of writes in flight', () => {
-    renderShell(view({ writes: [{ id: 'w1' }, { id: 'w2' }] }))
+  const pending = (id: string): WriteView => ({
+    id,
+    status: 'pending',
+    rowKey: '42',
+    bib: '42',
+    gate: 1,
+    value: 2,
+    text: 'pending 3 s',
+    actions: ['send-again', 'dismiss'],
+  })
+
+  it('counts the pending writes, not the other entries', () => {
+    renderShell(
+      view({ writes: [pending('w1'), pending('w2'), { ...pending('w3'), status: 'superseded', text: 'gone', actions: ['dismiss'] }] })
+    )
     expect(screen.getByTitle('2 pending writes')).toHaveTextContent('2')
+  })
+
+  it('opens the list from the footer indicator and passes each entry action on', () => {
+    const tabletActions = actions()
+    renderShell(view({ writes: [pending('w1')] }), tabletActions)
+    expect(screen.queryByRole('dialog', { name: 'Corrections' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /corrections/i }))
+    const list = screen.getByRole('dialog', { name: 'Corrections' })
+    expect(within(list).getByText('pending 3 s')).toBeInTheDocument()
+    fireEvent.click(within(list).getByRole('button', { name: 'Send again' }))
+    fireEvent.click(within(list).getByRole('button', { name: 'Dismiss' }))
+    expect(tabletActions.writeAction).toHaveBeenNthCalledWith(1, 'w1', 'send-again')
+    expect(tabletActions.writeAction).toHaveBeenNthCalledWith(2, 'w1', 'dismiss')
+  })
+
+  it('shows no indicator when there is nothing to list', () => {
+    renderShell(view())
+    expect(screen.queryByRole('button', { name: /corrections/i })).toBeNull()
   })
 })

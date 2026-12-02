@@ -7,15 +7,17 @@
  */
 
 import type { PenaltyValue } from '../types/scoring'
+import type { Writability } from '../write/writable'
 
 /** Verification state of one gate cell, loudest first. Doubles as its CSS class name. */
 export type GateCheckState = 'flagged' | 'stale' | 'verified' | 'plain'
 
 /**
- * State of a penalty write on one gate cell. Nothing fills it yet: the write
- * path brings its statuses later, until then every cell carries `null`.
+ * State of a penalty write on one gate cell: the target of a `pending` write (this tablet's or
+ * another's), of a correction waiting for its run to close, or neither. The value the cell shows is
+ * the server's either way.
  */
-export type GateWriteState = null
+export type GateWriteState = 'pending' | 'waiting-for-close' | null
 
 /** A flag on a gate, as the context menu and the flag dialog show it. */
 export interface FlagView {
@@ -51,6 +53,8 @@ export interface GridRow {
   disabled: boolean
   /** Per gate position: check state, open flag, write state. */
   gateStates: GridGateState[]
+  /** Whether a penalty write is offered for the row, and why not; absent on the legacy path. */
+  writable?: Writability
 }
 
 /** One gate of the course. */
@@ -108,9 +112,28 @@ export type VerificationView =
   | { state: 'pending' }
   | { state: 'unavailable'; reason: string }
 
-/** One penalty write in flight. Its fields come with the write path. */
+/**
+ * Status of an entry in the corrections list (#194 choice 4): a write of this tablet's own by its
+ * WriteRequest's status, or a correction that did not become a write. A confirmed write is not listed.
+ */
+export type WriteEntryStatus = 'pending' | 'mismatched' | 'superseded' | 'waiting-for-close' | 'refused'
+
+/** What the judge can do with an entry. */
+export type WriteEntryAction = 'send-again' | 'dismiss' | 'withdraw'
+
+/** One entry of the corrections list. */
 export interface WriteView {
   id: string
+  status: WriteEntryStatus
+  /** The row the entry is about; null when its Attempt is not held. */
+  rowKey: string | null
+  bib: string
+  /** The target gate and the requested value; null where the source does not carry them. */
+  gate: number | null
+  value: number | null
+  /** The status as the judge reads it. */
+  text: string
+  actions: WriteEntryAction[]
 }
 
 /** Everything the tablet shell renders. */
@@ -145,4 +168,6 @@ export interface TabletActions {
   ) => Promise<string | null>
   /** Resolves to null on success, or to the reason to show the operator. */
   resolveFlag: (raceId: string, flagId: string, resolution?: string) => Promise<string | null>
+  /** An action on an entry of the corrections list; absent where the entries offer none. */
+  writeAction?: (entryId: string, action: WriteEntryAction) => void
 }
