@@ -42,6 +42,14 @@ describe('Settings', () => {
     expect(screen.queryByLabelText('Theme')).not.toBeInTheDocument()
   })
 
+  it('lists no Delete or Backspace shortcut: the server takes 0, 2 or 50 only (#194 choice 7)', () => {
+    renderSettings()
+    fireEvent.click(screen.getByRole('tab', { name: 'Keyboard' }))
+
+    const list = screen.getByTestId('settings-keyboard-content')
+    expect(list).not.toHaveTextContent(/delete|backspace|remove penalty/i)
+  })
+
   it('moves between tabs with the arrow keys', () => {
     renderSettings()
     const display = screen.getByRole('tab', { name: 'Display' })
