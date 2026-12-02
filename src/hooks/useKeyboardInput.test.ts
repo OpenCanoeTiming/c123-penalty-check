@@ -269,69 +269,19 @@ describe('useKeyboardInput', () => {
     })
   })
 
-  describe('clear/delete', () => {
-    it('handles Delete key - calls onClear', () => {
-      const onClear = vi.fn()
-      const { result } = renderHook(() => useKeyboardInput({ onClear }))
-
-      const event = createKeyboardEvent('Delete')
-
-      act(() => {
-        const handled = result.current.handleKeyDown(event)
-        expect(handled).toBe(true)
-      })
-
-      expect(event.preventDefault).toHaveBeenCalled()
-      expect(onClear).toHaveBeenCalled()
-    })
-
-    it('handles Backspace key - calls onClear', () => {
-      const onClear = vi.fn()
-      const { result } = renderHook(() => useKeyboardInput({ onClear }))
-
-      act(() => {
-        result.current.handleKeyDown(createKeyboardEvent('Backspace'))
-      })
-
-      expect(onClear).toHaveBeenCalled()
-    })
-
-    it('clears pending value on Delete', () => {
-      const { result } = renderHook(() => useKeyboardInput())
-
-      // Set a pending value
-      act(() => {
-        result.current.handleKeyDown(createKeyboardEvent('2'))
-      })
-      expect(result.current.pendingValue).toBe(2)
-
-      // Press Delete
-      act(() => {
-        result.current.handleKeyDown(createKeyboardEvent('Delete'))
-      })
-
-      expect(result.current.pendingValue).toBeNull()
-    })
-
-    it('cancels pending 5 on Delete', () => {
+  describe('no delete (#194 choice 7)', () => {
+    it.each(['Delete', 'Backspace'])('does not handle %s: nothing is sent and the key is left alone', (key) => {
       const onPenaltyInput = vi.fn()
       const { result } = renderHook(() => useKeyboardInput({ onPenaltyInput }))
+      const event = createKeyboardEvent(key)
 
-      // Press 5
+      let handled = true
       act(() => {
-        result.current.handleKeyDown(createKeyboardEvent('5'))
+        handled = result.current.handleKeyDown(event)
       })
 
-      // Press Delete
-      act(() => {
-        result.current.handleKeyDown(createKeyboardEvent('Delete'))
-      })
-
-      // Advance time - 50 should NOT be submitted
-      act(() => {
-        vi.advanceTimersByTime(300)
-      })
-
+      expect(handled).toBe(false)
+      expect(event.preventDefault).not.toHaveBeenCalled()
       expect(onPenaltyInput).not.toHaveBeenCalled()
     })
   })
