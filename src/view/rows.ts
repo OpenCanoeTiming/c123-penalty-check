@@ -27,7 +27,8 @@ function nameOf(state: StoreState, attempt: Attempt): string {
 const formatTime = (seconds: number) => `${seconds.toFixed(2)}s`
 
 /** The delivered penalty sum; a known 0 stays visible, unlike no sum at all. */
-const formatPenalty = (seconds: number) => (seconds === 0 ? '0' : `+${seconds}`)
+/** A clean run (0 s) leaves the column empty, as the legacy tablet did. */
+const formatPenalty = (seconds: number) => (seconds === 0 ? '' : `+${seconds}`)
 
 /** The result column: a mark for a no-result, the run's own time for a duration, else empty. */
 function resultTextOf(attempt: Attempt): string {

@@ -26,8 +26,12 @@ export type SocketHandlers = { open(): void; message(data: string): void; close(
 /** Opens a WebSocket to `url`, reporting to `on`. */
 export type OpenSocket = (url: string, on: SocketHandlers) => { close(): void }
 
-/** `connecting`: nothing hydrated yet; `stale`: what is held stays shown, marked stale, while the handshake repeats. */
-export type TransportStatus = 'connecting' | 'live' | 'stale'
+/**
+ * `connecting`: nothing hydrated yet, no attempt failed yet; `unreachable`: no connection was ever made and an
+ * attempt failed (it stays so over the retries); `stale`: what is held stays shown, marked stale, while the
+ * handshake repeats.
+ */
+export type TransportStatus = 'connecting' | 'unreachable' | 'live' | 'stale'
 
 export type TransportOptions = {
   /** The server's HTTP origin, e.g. `http://192.168.1.50:27123`. */
@@ -144,7 +148,7 @@ export function startTransport(o: TransportOptions): Transport {
   }
 
   // Nothing held is cleared: it stays shown, marked stale, until the next hydration.
-  const dead = () => setStatus(hydrated ? 'stale' : 'connecting')
+  const dead = () => setStatus(hydrated ? 'stale' : 'unreachable')
 
   const failed = () => {
     drop()

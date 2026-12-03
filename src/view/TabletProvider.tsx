@@ -37,7 +37,7 @@ export interface TabletProviderProps {
  */
 function linked(view: TabletView, link: TabletLink | undefined): TabletView {
   if (!link) return view
-  const connection = link.status === 'live' ? 'connected' : link.status === 'stale' ? 'disconnected' : 'connecting'
+  const connection = link.status === 'live' ? 'connected' : link.status === 'connecting' ? 'connecting' : 'disconnected'
   if (link.noEvent) {
     return {
       ...view,
@@ -48,6 +48,8 @@ function linked(view: TabletView, link: TabletLink | undefined): TabletView {
       progress: { checked: 0, total: 0, openFlags: 0 },
     }
   }
+  // A server never reached holds nothing to keep shown: the legacy "not connected" screen.
+  if (link.status === 'unreachable') return { ...view, connection, content: { kind: 'none', reason: 'disconnected' } }
   return link.status === 'live' ? view : { ...view, connection }
 }
 
