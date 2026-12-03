@@ -1,156 +1,86 @@
 # C123 Penalty Check
 
-Web application for penalty verification and correction in canoe slalom timing with Canoe123 system.
+A tablet app for checking and correcting gate penalties at canoe slalom races timed with Canoe123. The people who check penalties compare what the timing system holds with the gate judges' paper sheets, gate by gate, mark what they have checked, flag what needs a second look, and correct a penalty when it is wrong. Built for many hours of work on race day: large, readable cells, a clear active cell, keyboard and touch input.
 
-| Dark Mode | Light Mode |
+| Dark mode | Light mode |
 |:---------:|:----------:|
 | ![Dark](docs/screenshots/23-verification-states-dark.png) | ![Light](docs/screenshots/23-verification-states-light.png) |
 
-## Overview
+> **Status: work in progress.** `main` is the app rebuilt on the server's on-site contract and has not been released yet; it needs the server from c123-server `main`. Venues use the previous, race-proven line (tag [`legacy-2026`](https://github.com/OpenCanoeTiming/c123-penalty-check/tree/legacy-2026) = v1.5.2, branch `legacy/2026`; the releases up to v1.6.0 are all of that line) until the new line is released for the spring 2027 season. Progress: [Rebuild 2026/27 project board](https://github.com/orgs/OpenCanoeTiming/projects/3). Contract: [c123-server `docs/arch`](https://github.com/OpenCanoeTiming/c123-server/tree/main/docs/arch).
 
-C123 Penalty Check is a React-based web application designed for ergonomic penalty verification during canoe slalom competitions. It connects to c123-server, which bridges communication with the Canoe123 timing system, on the server's on-site contract (c123-server `docs/arch/CONTRACTS.md` §7).
+## How it fits with the other projects
 
-### Key Features
+[OpenCanoeTiming](https://github.com/OpenCanoeTiming) is a set of open-source tools that work alongside Canoe123, the timing software used at canoe slalom races in Czechia.
 
-- **Real-time updates** via WebSocket connection
-- **Keyboard-driven interface** for efficient data entry
-- **Gate grouping** for segment-based penalty verification
-- **Protocol checking** to track verification progress
-- **Touch-friendly UI** with accessibility support
+```text
+Canoe123 (timing software on the timing PC)
+   │  live TCP feed + XML results file
+   ▼
+c123-server              venue laptop: the single source of truth for the clients
+   ├──► c123-scoreboard      big screens and LED walls at the venue
+   ├──► c123-penalty-check   tablets for checking and correcting gate penalties
+   └──► c123-live-mini       public live results on the internet
 
-## Architecture
-
-```mermaid
-graph LR
-    PC[c123-penalty-check]
-    SRV[c123-server :27123]
-
-    SRV -->|"REST reads, then<br/>WebSocket /ws"| PC
-    PC -->|"one penalty write,<br/>checks and flags"| SRV
+timing-design-system     shared styles for the server's admin page, penalty-check and the XML tools
+c123-xml-tools           standalone browser tools for Canoe123 XML files
 ```
 
-The server reads Attempts, gates, results and the on-course set from Canoe123 and delivers them in the
-contract's shapes; the tablet shows them and never interprets them. The one write to the timing data is a
-penalty of 0, 2 or 50 on a finished, closed run. Checks and flags are kept by the server, so every tablet
-sees them. See [docs/API.md](docs/API.md).
+## How it works with the server
 
-## Prerequisites
-
-- Node.js 20+
-- Running c123-server instance (see [c123-server](../c123-server/))
-- Canoe123 timing software (connected to c123-server)
-
-## Installation
-
-```bash
-npm install
-```
+The app reads attempts, gates, results and the on-course set from [c123-server](https://github.com/OpenCanoeTiming/c123-server) (REST, then the `/ws` WebSocket) and shows them; it never interprets them. Its one write to the timing data is a penalty of 0, 2 or 50 on a finished, closed run. Checks and flags are kept by the server, so every tablet sees the same state. Details: [docs/API.md](docs/API.md).
 
 ## Development
 
+Needs Node.js 20 or newer. `npm install` needs `NODE_AUTH_TOKEN` (a token with `read:packages`) for the packages on GitHub Packages.
+
 ```bash
-# Start development server
+npm install
 npm run dev
 ```
 
-The app runs at `http://localhost:5173` by default.
+The app runs at http://localhost:5173.
 
-### With c123-server
+**With c123-server.** In c123-server, `node scripts/dev-env.mjs --recording <id> [--speed N]` replays a recording and starts the on-site process; it prints the server's address. Stop it with `node scripts/dev-env.mjs --down`. Then `npm run dev` here and enter `<host>:<port>` of that address (without `http://`) in Settings, Server.
 
-In `../c123-server`, `node scripts/dev-env.mjs --recording <id> [--speed N]` replays a recording and starts
-the on-site process; it prints the server's address. Stop it with `node scripts/dev-env.mjs --down`. Then
-`npm run dev` here and enter `<host>:<port>` of that address (without `http://`) in Settings, Server.
+**Without a server.** `http://localhost:5173/?source=fixture&fixture=slalom-k1m-populated-grid` plays a synthetic fixture from `tests/fixtures/synthetic/`; commands send nothing there.
 
-### Without a server
-
-`http://localhost:5173/?source=fixture&fixture=slalom-k1m-populated-grid` plays a synthetic fixture from
-`tests/fixtures/synthetic/`; commands send nothing there.
-
-### Against a real race
-
-`npm run check:race` (tier 4, local) compares the grid with the server's reads on a replayed recording and
-round-trips a correction. Setup: [CLAUDE.md](CLAUDE.md), "Real-race check".
-
-## Build
+**Against a real race.** `npm run check:race` (local) compares the grid with the server's reads on a replayed recording and round-trips a correction. It needs a recording, which is not public; usage is at the top of [`scripts/race-check.mjs`](scripts/race-check.mjs).
 
 ```bash
-# Production build
-npm run build
-
-# Preview production build
-npm run preview
+npm run build        # production build into dist/
+npm run preview      # serve the production build
+npm test             # unit tests
+npm run test:e2e     # Playwright tests
+npm run lint
 ```
 
-Output is in the `dist/` directory.
+## Using it
 
-## Keyboard Shortcuts
+**Settings** (Ctrl+,) are kept in the tablet's browser: the server address (default `ws://localhost:27123/ws`), the theme (auto, light, dark) and the sort order of the grid. **Gate groups** split the course into segments, so one person can check one part of it; they are kept per race. The Settings dialog lists the shortcuts:
 
-### Navigation
-| Key | Action |
-|-----|--------|
-| Arrow keys | Navigate grid cells |
-| Tab / Shift+Tab | Move left/right |
-| Home / End | First / last column |
-| Ctrl+Home / End | First / last row |
-| Page Up / Down | Jump 10 rows |
+| Input | Action |
+|-------|--------|
+| `0`, `2`, `5` | Set penalty 0, 2 or 50 in the active cell |
+| Arrow keys, Tab, Shift+Tab | Move between cells |
+| Home / End | First / last gate in the row (with Ctrl: first / last row) |
+| Page Up / Page Down | Ten rows up / down |
+| Enter / Escape | Confirm / cancel; Escape also closes a dialog |
+| Tap 2×, 3×, 4× | Set 0, 2, 50 |
+| Long press or right-click | Open the menu |
 
-### Penalty Entry
-| Key | Action |
-|-----|--------|
-| 0 | Clear (0 penalty) |
-| 2 | Touch (2 seconds) |
-| 5 or 50 | Missed gate (50 seconds) |
-| Delete / Backspace | Clear penalty |
-| Enter | Confirm edit |
-| Escape | Cancel edit |
+More: [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
 
-### Application
-| Key | Action |
-|-----|--------|
-| 0 | Show all gates (when not in cell) |
-| 1-9 | Switch gate groups |
-| Ctrl+, | Open settings |
-| D | Competitor actions menu |
-| ? or F1 | Show keyboard help |
+## Documentation
 
-## Configuration
+- [docs/API.md](docs/API.md) - what the app reads from and writes to the server
+- [docs/CONFIGURATION.md](docs/CONFIGURATION.md) - settings and deployment examples
+- [docs/TESTING.md](docs/TESTING.md) - tests
+- [PROJECT.md](PROJECT.md) - why the app exists and how it is designed
 
-Settings are stored in localStorage. Configure via Settings panel (Ctrl+,):
+## Where this is going
 
-- **Server URL**: server address (default: `ws://localhost:27123/ws`)
-- **Display options**: Theme (auto/light/dark), show start times
-- **Gate groups**: Custom gate groupings for segment-based verification
-
-## Project Structure
-
-```
-src/
-├── components/   # presentation: ResultsGrid, RaceSelector, FlagDialog, CheckProgress, Settings, ...
-├── shell/        # TabletShell: renders a TabletView, calls TabletActions
-├── view/         # view-model: the store's state as rows, races, checks, flags, write states
-├── store/        # entity store: hydration and per-field deltas
-├── transport/    # REST hydration, /ws handshake, liveness, error codes
-├── commands/     # penalty, check and flag requests
-├── write/        # tracking of a correction until the server resolves it
-├── fixture/      # fixture source and stepper (?source=fixture)
-├── live/         # LiveTablet: the transport mounted on the shell
-├── clock/        # Clock, production and fake: the only place that calls real timers
-├── hooks/  services/  types/  utils/  styles/
-tests/            # Playwright specs and synthetic fixtures
-scripts/          # race-check.mjs (tier 4), take-screenshots.mjs
-```
-
-## Related Projects
-
-- [c123-server](https://github.com/OpenCanoeTiming/c123-server) - WebSocket bridge to Canoe123
-- [c123-scoreboard](https://github.com/OpenCanoeTiming/c123-scoreboard) - Live results display
-- [timing-design-system](https://github.com/OpenCanoeTiming/timing-design-system) - UI components
-- [c123-protocol-docs](https://github.com/OpenCanoeTiming/c123-protocol-docs) - Protocol documentation
+The first release of the new line is meant for the spring 2027 season; venues then move from the legacy releases to it. Later work follows what race days show.
 
 ## License
 
-MIT License - see [LICENSE](LICENSE) for details.
-
----
-
-Part of [OpenCanoeTiming](https://github.com/OpenCanoeTiming) project.
+[MIT](LICENSE)
