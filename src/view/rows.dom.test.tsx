@@ -78,7 +78,7 @@ describe('grid rows in the DOM', () => {
 
   it('shows a retraction, a contradicted finish, a new run and a re-pointed entry as the server states them', () => {
     mount('slalom-k1m-retraction-contradicted-rerun')
-    expect(header('1')).toEqual(['1', 'NOVAK Jan', '80.50s', '0'])
+    expect(header('1')).toEqual(['1', 'NOVAK Jan', '80.50s', ''])
     advance(15_000) // retraction
     expect(header('1')).toEqual(['1', 'NOVAK Jan', '', ''])
     expect(cells('1', 4)).toEqual(['', '', '', ''])

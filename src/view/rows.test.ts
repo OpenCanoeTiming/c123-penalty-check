@@ -53,8 +53,8 @@ describe('grid rows: who, result, penalty, rank, gates', () => {
     })
   })
 
-  it('keeps a known penalty sum of 0 apart from no penalty at all', () => {
-    expect(row(harness(MARKS), '2').penaltyText).toBe('0')
+  it('leaves the penalty column empty for a clean finished run, as the legacy tablet did', () => {
+    expect(row(harness(MARKS), '2').penaltyText).toBe('')
     expect(row(harness(MARKS), '10').penaltyText).toBe('')
   })
 
