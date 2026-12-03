@@ -3,9 +3,10 @@
 //   node scripts/race-check.mjs --server <http address of the on-site process> --control <http address of the player>
 //     [--port 4173] [--headed] [--live]
 //
-// With --live the tablet is opened before the replay has ended, at its start, and is never reloaded: part 1 then also compares what
-// that tablet built from `/ws` alone (the deltas of the whole replay) with REST at the end. Start the script right after the dev
-// environment. Without it the tablet is opened after the replay, and part 1 compares a fresh hydration with REST.
+// With --live the tablet is opened while the replay runs, as soon as it is built (the log gives the recording position), and is
+// never reloaded: part 1 then also compares what that tablet built from its hydration and `/ws` with REST at the end. Start the
+// script right after the dev environment; it stops if the replay has ended before the tablet opens. Without it the tablet is
+// opened after the replay, and part 1 compares a fresh hydration with REST.
 //
 // Prerequisite: a dev environment of c123-server that replays a slalom recording with a two-run race at SPEED:
 //   node scripts/dev-env.mjs --recording <id> --speed 20        (stop it with --down)
@@ -413,9 +414,14 @@ async function main() {
   log(`tablet built and served at ${o.tabletUrl}`)
   const browser = await chromium.launch({ headless: !o.headed })
   try {
-    // --live: opened now, at the start of the replay, and never reloaded; it holds only what `/ws` delivered since.
-    const live = o.live ? await newPage(browser, o, 'startOrder') : null
-    if (live) log('live tablet opened during the replay; it will not be reloaded')
+    // --live: opened now, while the replay runs, and never reloaded; after its hydration it holds only what `/ws` delivered.
+    let live = null
+    if (o.live) {
+      const at = await player()
+      if (at.state === 'stopped') throw new Error('--live: the replay ended while the tablet was built; start the dev environment again')
+      live = await newPage(browser, o, 'startOrder')
+      log(`live tablet opened at recording position ${at.position}/${at.duration} ms; it will not be reloaded`)
+    }
     await waitForReplayEnd()
     await run(browser, o, live)
   } finally {
