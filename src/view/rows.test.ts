@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import type { ResultsSortOption } from '../types/ui'
 import { loadFixture, startHarness, type Harness } from '../fixture/harness'
+import { applyMessage } from '../store/store'
 import { toGridRow } from './rows'
 import { selectTabletView } from './selectTabletView'
 import { DEFAULT_TABLET_POLICY } from './tabletPolicy'
@@ -114,6 +115,24 @@ describe('grid rows: order', () => {
 
   it('by rank: the delivered order, unplaced rows last by start order', () => {
     expect(bibs(harness(MARKS), 'rank')).toEqual(['2', '1', '6', '7', '3', '4', '5', '8', '9', '10'])
+  })
+
+  it('by rank sorts by the delivered order, not by rank (L41)', () => {
+    const h = harness(MARKS)
+    const placed = (rank: number, order: number) => ({
+      state: 'known' as const,
+      value: { rank, order },
+      observedAt: '2027-04-03T10:00:00.000Z',
+      source: 'tcp' as const,
+      confidence: 'authoritative' as const,
+      provisional: false,
+    })
+    // Bib 2 is delivered first (order 1) with rank 2; bib 1 second (order 2) with rank 1.
+    let state = applyMessage(h.state, { seq: 9001, type: 'attempt.updated', attemptId: 'K1M_BR1_7:2', fields: { placement: placed(2, 1) } })
+    state = applyMessage(state, { seq: 9002, type: 'attempt.updated', attemptId: 'K1M_BR1_7:1', fields: { placement: placed(1, 2) } })
+    const { content } = selectTabletView(state, { judgeChoice: null }, DEFAULT_TABLET_POLICY, 'rank')
+    if (content.kind !== 'grid') throw new Error('no grid')
+    expect(content.rows.map((r) => r.bib).slice(0, 4)).toEqual(['2', '1', '6', '7'])
   })
 
   it('by start order, the default', () => {

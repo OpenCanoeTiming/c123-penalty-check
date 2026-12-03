@@ -27,3 +27,28 @@ describe('listRaces', () => {
     expect(listRaces(withCross, DEFAULT_TABLET_POLICY)).toHaveLength(4)
   })
 })
+
+describe('listRaces: running marker and held Classes', () => {
+  it('takes the running marker from Phase.status, not from the on-course set (L42)', () => {
+    // K1M_BR2_4 is running with nobody on course; C1W_BR1_3 is scheduled with an Attempt on course.
+    const state = applyMessage(hydrated(), {
+      seq: 9001,
+      type: 'oncourse.updated',
+      attemptIds: ['C1W_BR1_3:22'],
+      featuredByUpstream: null,
+      asOf: '2027-04-04T10:32:00.000Z',
+    })
+    const running = Object.fromEntries(listRaces(state, DEFAULT_TABLET_POLICY).map((r) => [r.id, r.running]))
+    expect(running['K1M_BR2_4']).toBe(true)
+    expect(running['C1W_BR1_3']).toBe(false)
+  })
+
+  it('does not list a Phase whose Class is not held (L104)', () => {
+    const state = hydrated()
+    const orphan: Omit<Phase, 'phaseId'> = { ...state.phases['K1M_BR2_4'], classId: 'NOT_HELD' }
+    const next = applyMessage(state, { seq: 9001, type: 'phase.updated', phaseId: 'NOT_HELD_BR1_9', fields: orphan })
+    expect(next.phases['NOT_HELD_BR1_9']).toBeDefined()
+    expect(listRaces(next, DEFAULT_TABLET_POLICY).map((r) => r.id)).not.toContain('NOT_HELD_BR1_9')
+    expect(listRaces(next, DEFAULT_TABLET_POLICY)).toHaveLength(4)
+  })
+})
