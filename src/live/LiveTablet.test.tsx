@@ -226,4 +226,24 @@ describe('LiveTablet on the server', () => {
     await flush()
     expect(server.reads('/api/events/current')).toBe(2)
   })
+
+  it('shows the not-connected screen with Open Settings when the server is never reached, not Loading for good', async () => {
+    const server = fakeServer(null)
+    render(
+      <LiveTablet
+        settings={settings}
+        updateSettings={() => {}}
+        fetch={server.fetch}
+        openSocket={server.openSocket}
+        clock={clock}
+        search=""
+      />
+    )
+    expect(screen.getByTestId('empty-state')).toHaveAttribute('data-variant', 'loading')
+    await act(async () => server.socket().on.close()) // nothing listens at the address
+    expect(screen.getByTestId('empty-state')).toHaveAttribute('data-variant', 'disconnected')
+    expect(screen.getByText('Not connected')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Open Settings' }))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
 })

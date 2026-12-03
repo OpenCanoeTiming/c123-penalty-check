@@ -340,7 +340,7 @@ describe('transport: reconnection', () => {
     t.socket().on.open()
     await settle()
 
-    expect(t.status()).toBe('connecting')
+    expect(t.status()).toBe('unreachable')
     expect(t.sockets[0].closed).toBe(true)
     routes['/api/oncourse'] = eventRoutes()['/api/oncourse']
     t.clock.advance(RECONNECT_DELAY_MS)
@@ -379,6 +379,33 @@ describe('transport: reconnection', () => {
 
     expect(t.reads('/api/events/current')).toBe(2)
     expect(t.held().event?.eventId).toBe('E2')
+  })
+})
+
+describe('transport: a server never reached', () => {
+  it('reports unreachable once an attempt fails before any connection, keeps it over the retries, and goes live when one succeeds', async () => {
+    const t = setup()
+    expect(t.status()).toBe('connecting')
+    t.socket().on.close() // nothing listens at the address
+    expect(t.status()).toBe('unreachable')
+    t.clock.advance(RECONNECT_DELAY_MS)
+    expect(t.sockets).toHaveLength(2)
+    expect(t.status()).toBe('unreachable')
+    t.socket().on.close()
+    expect(t.status()).toBe('unreachable')
+    t.clock.advance(RECONNECT_DELAY_MS)
+
+    t.socket().on.open()
+    await settle()
+    expect(t.status()).toBe('live')
+  })
+
+  it('reports unreachable when a socket stays silent for 20 s before any connection', () => {
+    const t = setup()
+    t.clock.advance(20_000 - 1)
+    expect(t.status()).toBe('connecting')
+    t.clock.advance(1)
+    expect(t.status()).toBe('unreachable')
   })
 })
 
