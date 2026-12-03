@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { loadFixture, startHarness, type Harness } from '../fixture/harness'
+import { applyMessage } from '../store/store'
 import { selectTabletView } from './selectTabletView'
 import { DEFAULT_TABLET_POLICY } from './tabletPolicy'
 import type { GridRow } from './tabletView'
@@ -122,5 +123,27 @@ describe('gate state: flags', () => {
     steps(h, 1)
     expect(checks(h, '1')[2]).toBe('plain')
     expect(row(h, '1').gateStates[2].openFlag).toBeNull()
+  })
+})
+
+describe('gate state: an open flag over a check', () => {
+  it('shows a gate that holds a check and an open flag as flagged (L218)', () => {
+    const h = harness(RERUN)
+    // Bib 1 holds a verified check on gate 3 and an open flag on gate 4 (run 1); add a check on gate 4.
+    const check = {
+      attemptId: 'K1M_BR1_6:1',
+      run: 1,
+      gate: 4,
+      checkedAt: '2026-09-15T10:13:20.000Z',
+      checkedBy: 'Gate 4',
+      valueAtCheck: 0,
+      status: 'verified' as const,
+    }
+    const state = applyMessage(h.state, { seq: 9001, type: 'check.updated', attemptId: check.attemptId, run: 1, gate: 4, check })
+    const { content } = selectTabletView(state, { judgeChoice: PHASE }, DEFAULT_TABLET_POLICY)
+    if (content.kind !== 'grid') throw new Error('no grid')
+    const gates = content.rows.find((r) => r.bib === '1')!.gateStates
+    expect(gates.map((s) => s.check)).toEqual(['plain', 'plain', 'verified', 'flagged', 'plain', 'plain'])
+    expect(gates[3].openFlag).not.toBeNull()
   })
 })

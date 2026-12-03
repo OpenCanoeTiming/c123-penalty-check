@@ -1,7 +1,12 @@
 // The tablet's real-race check (tier 4, local; not part of CI: the recordings are not public).
 //
 //   node scripts/race-check.mjs --server <http address of the on-site process> --control <http address of the player>
-//     [--port 4173] [--headed]
+//     [--port 4173] [--headed] [--live]
+//
+// With --live the tablet is opened while the replay runs, as soon as it is built (the log gives the recording position), and is
+// never reloaded: part 1 then also compares what that tablet built from its hydration and `/ws` with REST at the end. Start the
+// script right after the dev environment; it stops if the replay has ended before the tablet opens. Without it the tablet is
+// opened after the replay, and part 1 compares a fresh hydration with REST.
 //
 // Prerequisite: a dev environment of c123-server that replays a slalom recording with a two-run race at SPEED:
 //   node scripts/dev-env.mjs --recording <id> --speed 20        (stop it with --down)
@@ -30,10 +35,11 @@ const SETTINGS_KEY = 'c123-penalty-check-settings'
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 function parseArgs(argv) {
-  const o = { port: 4173, headed: false }
+  const o = { port: 4173, headed: false, live: false }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--headed') o.headed = true
+    else if (a === '--live') o.live = true
     else if (a === '--server' || a === '--control' || a === '--port') {
       if (i + 1 >= argv.length) throw new Error(`${a} needs a value`)
       o[a.slice(2)] = argv[++i]
@@ -305,10 +311,8 @@ async function until(page, want, check, ms = 8000) {
  * seen otherwise: for the first correction the frames from its confirmation on are delivered to the page `hold.ms` later, in order.
  */
 const hold = { ms: 0 }
-async function newPage(browser, o, sortBy, withClock = false) {
+async function newPage(browser, o, sortBy) {
   const context = await browser.newContext({ viewport: { width: 1366, height: 900 } })
-  // The page's clock can be set to the process's (part 2); installed before the page loads, time keeps flowing.
-  if (withClock) await context.clock.install()
   // While `hold.ms` > 0, from the first confirmed write on, every frame to the page is delayed by it, in order.
   await context.routeWebSocket(/\/ws$/, (ws) => {
     const server = ws.connectToServer()
@@ -394,7 +398,7 @@ async function main() {
   log(`race-check: server ${SERVER}, player ${CONTROL}, speed ${SPEED}`)
   const status = await player()
   log(`recording position ${status.position}/${status.duration} ms, state ${status.state}`)
-  await waitForReplayEnd()
+  if (o.live && status.state === 'stopped') throw new Error('--live needs the replay to be running: start this script right after the dev environment')
 
   const outDir = await mkdtemp(path.join(tmpdir(), 'c123-race-check-'))
   const configFile = path.join(ROOT, 'vite.config.ts')
@@ -410,7 +414,16 @@ async function main() {
   log(`tablet built and served at ${o.tabletUrl}`)
   const browser = await chromium.launch({ headless: !o.headed })
   try {
-    await run(browser, o)
+    // --live: opened now, while the replay runs, and never reloaded; after its hydration it holds only what `/ws` delivered.
+    let live = null
+    if (o.live) {
+      const at = await player()
+      if (at.state === 'stopped') throw new Error('--live: the replay ended while the tablet was built; start the dev environment again')
+      live = await newPage(browser, o, 'startOrder')
+      log(`live tablet opened at recording position ${at.position}/${at.duration} ms; it will not be reloaded`)
+    }
+    await waitForReplayEnd()
+    await run(browser, o, live)
   } finally {
     await echo('on').catch(() => undefined)
     await browser.close()
@@ -419,7 +432,37 @@ async function main() {
   }
 }
 
-async function run(browser, o) {
+/** The race list and every grid row of every listed race, read from the page, against REST. `tag` names the tablet in the log. */
+async function compareTables(page, world, P, tag) {
+  const multiDay = new Set(world.listed.map((p) => p.date)).size > 1
+  const options = await page.$$eval('select[aria-label="Select race"] option', (os) => os.map((x) => ({ value: x.value, text: x.textContent })))
+  const optionIds = options.filter((x) => x.value !== '').map((x) => x.value)
+  const expIds = world.listed.map((p) => p.phaseId)
+  if (optionIds.join(',') !== expIds.join(',')) fail(P, `${tag ? tag + ': ' : ''}race list ${optionIds.join(',')} instead of ${expIds.join(',')}`)
+  for (const p of world.listed) {
+    const title = known(p.title)
+    const text = options.find((x) => x.value === p.phaseId)?.text
+    const want = title === undefined ? undefined : multiDay ? `${title} (${dayOf(p.date)})` : title
+    if (want !== undefined && text !== undefined && !text.includes(want)) fail(P, `race ${p.phaseId}: label "${text}" does not hold "${want}"`)
+  }
+  let rowsTotal = 0
+  let cellsTotal = 0
+  for (const p of world.listed) {
+    await selectRace(page, p.phaseId)
+    const exp = await expectedGrid(world, p.phaseId, 'startOrder')
+    const { dom, diffs } = await until(page, exp.rows.length, async (d) => diffGrid(p.phaseId, d, exp), 4000)
+    if ((await digestPhase(p.phaseId)) !== withoutObservedAt(exp.attempts)) fail(P, `${p.phaseId}: the server's Attempts changed during the read`)
+    for (const d of diffs) fail(P, tag ? `${tag}: ${d}` : d)
+    if (exp.attempts.length > 0 && exp.rows.length === 0) fail(P, `${p.phaseId}: ${exp.attempts.length} Attempts but no expected rows (course unknown?)`)
+    rowsTotal += dom.rows.length
+    cellsTotal += dom.rows.reduce((n, r) => n + r.cells.length, 0)
+    log(`  ${p.phaseId}: ${exp.rows.length} rows expected, ${dom.rows.length} shown${diffs.length ? `, ${diffs.length} differences` : ''}`)
+  }
+  if (rowsTotal === 0 || cellsTotal === 0) fail(P, 'nothing was compared: 0 rows or 0 gate cells in total')
+  log(`  ${world.listed.length} races, ${rowsTotal} rows, ${cellsTotal} gate cells compared (bib, name, result or mark, penalty sum, gate cells, gate columns)`)
+}
+
+async function run(browser, o, live) {
   const world = await readWorld()
   // The two-run race with the most competitors (the first of them in programme order).
   const attemptCount = async (p) => (await rest(`/api/phases/${encodeURIComponent(p.phaseId)}/attempts`)).attempts.length
@@ -436,33 +479,13 @@ async function run(browser, o) {
   log('\n== 1. Tables')
   {
     const P = '1 tables'
+    if (live) {
+      log('  the tablet opened at the start of the replay, never reloaded:')
+      await compareTables(live, world, P, 'live tablet')
+      await live.context().close()
+    }
     const page = await newPage(browser, o, 'startOrder')
-    const multiDay = new Set(world.listed.map((p) => p.date)).size > 1
-    const options = await page.$$eval('select[aria-label="Select race"] option', (os) => os.map((x) => ({ value: x.value, text: x.textContent })))
-    const optionIds = options.filter((x) => x.value !== '').map((x) => x.value)
-    const expIds = world.listed.map((p) => p.phaseId)
-    if (optionIds.join(',') !== expIds.join(',')) fail(P, `race list ${optionIds.join(',')} instead of ${expIds.join(',')}`)
-    for (const p of world.listed) {
-      const title = known(p.title)
-      const text = options.find((x) => x.value === p.phaseId)?.text
-      const want = title === undefined ? undefined : multiDay ? `${title} (${dayOf(p.date)})` : title
-      if (want !== undefined && text !== undefined && !text.includes(want)) fail(P, `race ${p.phaseId}: label "${text}" does not hold "${want}"`)
-    }
-    let rowsTotal = 0
-    let cellsTotal = 0
-    for (const p of world.listed) {
-      await selectRace(page, p.phaseId)
-      const exp = await expectedGrid(world, p.phaseId, 'startOrder')
-      const { dom, diffs } = await until(page, exp.rows.length, async (d) => diffGrid(p.phaseId, d, exp), 4000)
-      if ((await digestPhase(p.phaseId)) !== withoutObservedAt(exp.attempts)) fail(P, `${p.phaseId}: the server's Attempts changed during the read`)
-      for (const d of diffs) fail(P, d)
-      if (exp.attempts.length > 0 && exp.rows.length === 0) fail(P, `${p.phaseId}: ${exp.attempts.length} Attempts but no expected rows (course unknown?)`)
-      rowsTotal += dom.rows.length
-      cellsTotal += dom.rows.reduce((n, r) => n + r.cells.length, 0)
-      log(`  ${p.phaseId}: ${exp.rows.length} rows expected, ${dom.rows.length} shown${diffs.length ? `, ${diffs.length} differences` : ''}`)
-    }
-    if (rowsTotal === 0 || cellsTotal === 0) fail(P, 'nothing was compared: 0 rows or 0 gate cells in total')
-    log(`  ${world.listed.length} races, ${rowsTotal} rows, ${cellsTotal} gate cells compared (bib, name, result or mark, penalty sum, gate cells, gate columns)`)
+    await compareTables(page, world, P, '')
     await page.context().close()
 
     // The grid has no rank column: the rank is read as the order of the rows under the "Results" sort.
@@ -481,7 +504,7 @@ async function run(browser, o) {
   // ---- 2. write round trip -----------------------------------------------------------------------------------------------------
   log('\n== 2. Write round trip')
   const phaseId = pair.phaseId
-  const page = await newPage(browser, o, 'startOrder', true)
+  const page = await newPage(browser, o, 'startOrder')
   const onCourse = new Set((await rest('/api/oncourse')).attempts.map((a) => a.attemptId))
   const exp0 = await expectedGrid(world, phaseId, 'startOrder')
   const candidates = exp0.attempts
@@ -586,17 +609,16 @@ async function run(browser, o) {
       const m = /pending (\d+) s/.exec(t ?? '')
       return m ? Number(m[1]) : null
     }
-    // The age is the page's clock minus the write's `submittedAt` on the process's clock. At a speed above 1 the process's clock runs
-    // ahead of the page's, so the page's clock is set to the process's (the write's `submittedAt` plus 2 s) before the age is read twice.
-    const submitted = Date.parse((await getJson(SERVER, `/api/writes/${second.writeId}`)).body.submittedAt)
-    const pageNow = await page.evaluate(() => Date.now())
-    await page.clock.setSystemTime(submitted + 2000)
+    // The age counts from the tablet's own receipt of the pending write, on the page's own clock (CONTRACTS §2.9; never from
+    // `submittedAt`, which is on the process's clock and at speed 20 runs hours ahead), so the page's clock is left alone: the age
+    // starts near 0 s and must grow with the page's time.
     await sleep(1500)
     const a1 = await age()
     await sleep(12000)
     const a2 = await age()
     if (a1 === null || a2 === null || a2 < a1 + 10) fail(P2, `echo off: the pending age went from ${a1} to ${a2} s over 12 s`)
-    ageNote = `age ${a1} s then ${a2} s (the page's clock set to the process's, which ran ${Math.round((submitted - pageNow) / 1000)} s ahead at speed ${SPEED})`
+    if (a1 !== null && a1 > 30) fail(P2, `echo off: the pending age is ${a1} s shortly after the write; it counts from the tablet's receipt`)
+    ageNote = `age ${a1} s then ${a2} s, counted from the tablet's receipt on the page's own clock`
     await page.keyboard.press('Escape')
     const w = (await getJson(SERVER, `/api/writes/${second.writeId}`)).body
     if (!w || w.status !== 'pending') fail(P2, `echo off: GET /api/writes/${second.writeId} reads ${JSON.stringify(w)} instead of pending`)
