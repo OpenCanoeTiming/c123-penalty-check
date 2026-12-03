@@ -204,6 +204,7 @@ export function startTransport(o: TransportOptions): Transport {
             held = state
             o.onState(state)
             setStatus('live')
+            if (state.hydrationRequested) rehydrate() // event.changed to another event (§7.2)
           },
           () => {
             if (current()) failed()
@@ -229,6 +230,7 @@ export function startTransport(o: TransportOptions): Transport {
         if (next === held) return // outside the store's scope, e.g. the sources.updated heartbeat
         held = next
         o.onState(held)
+        if (held.hydrationRequested) rehydrate() // event.changed to another event (§7.2)
       },
       close() {
         if (current()) failed()
