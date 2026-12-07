@@ -17,7 +17,7 @@
 //
 // 1. Tables: for every listed race, every grid row read from the DOM against the server's REST reads.
 // 2. Write round trip: a correction through the grid goes to the player and comes back; with the echo off it stays pending; a
-//    clear (Delete, value null) is pending and empty, then confirmed with null.
+//    clear (Delete, value null) is pending and empty, then confirmed with null, and with the echo off it stays pending.
 // 3. Checks and flags: a gate checked, a section verified, a flag raised and resolved through the UI, against /checks.
 //
 // The expected values are formatted here, by a few lines of its own, not by the tablet's view-model. A difference is a defect of
@@ -627,6 +627,26 @@ async function run(browser, o, live) {
     const s2 = await player()
     if (s2.writes.commands !== s1.writes.commands + 1 || s2.writes.ignored !== s1.writes.ignored + 1) fail(P2, `echo off: the player counts ${JSON.stringify(s2.writes)} (before ${JSON.stringify(s1.writes)})`)
     log(`  echo off: write ${second.writeId} pending 12 s later, ${ageNote}, the write reads ${w?.status}, player ${JSON.stringify(s2.writes)}`)
+  }
+
+  // echo off: a clear stays pending too: the cell is empty with the marker, and nothing resolves it
+  const g3 = gatesOf(target)[2]
+  if (!g3) fail(P2, `echo off: bib ${target.bib} has no third gate holding a penalty for the clear`)
+  else {
+    const s2b = await player()
+    const held = await correct(g3, 'clear, echo off', null)
+    if (held) {
+      await sleep(12000)
+      const states = await statesOf(held.cell)
+      if (!states.some((x) => x.pending && x.text === '')) fail(P2, `clear, echo off: the cell of gate ${g3.number} was not empty and pending (states ${JSON.stringify(states.map((x) => [x.pending, x.text]))})`)
+      const last = states[states.length - 1]
+      if (!last.pending || last.text !== '') fail(P2, `clear, echo off: 12 s later the cell reads ${JSON.stringify(last)}, not empty and pending`)
+      const w = (await getJson(SERVER, `/api/writes/${held.writeId}`)).body
+      if (!w || w.status !== 'pending') fail(P2, `clear, echo off: GET /api/writes/${held.writeId} reads ${JSON.stringify(w)} instead of pending`)
+      const s2c = await player()
+      if (s2c.writes.commands !== s2b.writes.commands + 1 || s2c.writes.ignored !== s2b.writes.ignored + 1) fail(P2, `clear, echo off: the player counts ${JSON.stringify(s2c.writes)} (before ${JSON.stringify(s2b.writes)})`)
+      log(`  clear, echo off: write ${held.writeId}: cell empty and pending, still pending 12 s later, the write reads ${w?.status}, player ${JSON.stringify(s2c.writes)}`)
+    }
   }
   await echo('on')
 
