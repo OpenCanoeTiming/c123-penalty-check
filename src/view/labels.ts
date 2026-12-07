@@ -50,7 +50,8 @@ export function markLabel(mark: string): string {
 
 /** The corrections list (#194 choice 4; CONTRACTS §2.9, §4, §7.3). */
 export const pendingText = (seconds: number) => `pending ${seconds} s`
-export const holdsText = (value: unknown) => `Canoe123 holds ${String(value)}`
+/** What Canoe123 holds on a gate; an empty gate reads as no penalty, never "null". */
+export const holdsText = (value: unknown) => (value === null ? 'Canoe123 holds no penalty' : `Canoe123 holds ${String(value)}`)
 export const WRITE_TEXTS = {
   resultGone: 'the result is gone in Canoe123',
   competitorRemoved: 'competitor removed in Canoe123',

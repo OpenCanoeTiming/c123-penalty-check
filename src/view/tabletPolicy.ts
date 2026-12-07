@@ -32,8 +32,11 @@ export type TabletPolicy = {
   pendingHighlightAfterSeconds: number | null
   /** #194 choice 6: a check appears when the server has answered. Alternative: at once, taken back on refusal. */
   checkAppears: 'when-server-answers'
-  /** #194 choice 7: no "clear" of a penalty; the server accepts 0, 2 and 50 only. A contract change first. */
-  offerClearPenalty: false
+  /**
+   * #227: Delete clears a penalty (`value: null`, CONTRACTS §7.3), pending and confirmed like a correction.
+   * With `false` the tablet offers no clear: no key, no menu entry, no line in the keyboard help.
+   */
+  offerClearPenalty: boolean
   /** #194 choice 10: "under review" and provisional results are not marked. */
   markUnderReview: boolean
   markProvisional: boolean
@@ -55,7 +58,7 @@ export type TabletPolicy = {
 
 /**
  * The defaults #194 builds. Not switches here, so not listed: the look of a correction until settled
- * (4), who can be corrected (8, contract rulings), a result deleted under a pending correction (9, a
+ * (4), who can be corrected (8, contract rulings), the choices of #227 (a clear reads as a correction until settled; the judge's own clear removes the gate's check per `checkOnOwnWrite`; Delete on an empty cell sends nothing), a result deleted under a pending correction (9, a
  * server decision) and the penalty sum and rank columns (14, as the server delivers them).
  */
 export const DEFAULT_TABLET_POLICY: TabletPolicy = {
@@ -64,7 +67,7 @@ export const DEFAULT_TABLET_POLICY: TabletPolicy = {
   openRunCorrection: 'not-offered',
   pendingHighlightAfterSeconds: null,
   checkAppears: 'when-server-answers',
-  offerClearPenalty: false,
+  offerClearPenalty: true,
   markUnderReview: false,
   markProvisional: false,
   listCrossRaces: false,

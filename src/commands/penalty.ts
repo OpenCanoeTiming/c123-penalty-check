@@ -1,5 +1,6 @@
 // The tablet's one write (CONTRACTS §7.3): a gate penalty on a closed run, through the request helper.
-// There is no status or mark write, no removal from the course and no clearing of a penalty.
+// `value: null` clears the gate (not 0, which judges it clean). There is no status or mark write and no
+// removal from the course.
 import type { PenaltyWriteRequest, WriteRequest } from '@opencanoetiming/c123-contract'
 import type { Clock } from '../clock/clock'
 import type { Api } from '../transport/api'

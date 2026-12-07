@@ -47,6 +47,7 @@ function writeEntry(state: StoreState, write: WriteRequest, now: number, receive
     bib: write.target.bib,
     gate: requested?.gate ?? null,
     value: numberOr(requested?.value),
+    ...(requested?.value === null ? { clear: true as const } : {}),
   }
   if (write.status === 'pending') {
     const seconds = Math.max(0, Math.floor((now - (receivedAt ?? now)) / 1000))
@@ -68,6 +69,7 @@ function correctionEntry(state: StoreState, c: Correction): WriteView | null {
     bib: state.attempts[c.attemptId]?.bib ?? '',
     gate: c.gate,
     value: c.value,
+    ...(c.value === null ? { clear: true as const } : {}),
   }
   if (c.state === 'waiting-for-close') {
     return { ...base, status: 'waiting-for-close', text: WRITE_TEXTS.waitingForClose, actions: ['withdraw'] }

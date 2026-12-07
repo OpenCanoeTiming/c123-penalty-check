@@ -16,7 +16,8 @@
 // API into a temporary directory, serves it with preview(), and drives it with Playwright's API.
 //
 // 1. Tables: for every listed race, every grid row read from the DOM against the server's REST reads.
-// 2. Write round trip: a correction through the grid goes to the player and comes back; with the echo off it stays pending.
+// 2. Write round trip: a correction through the grid goes to the player and comes back; with the echo off it stays pending; a
+//    clear (Delete, value null) is pending and empty, then confirmed with null.
 // 3. Checks and flags: a gate checked, a section verified, a flag raised and resolved through the UI, against /checks.
 //
 // The expected values are formatted here, by a few lines of its own, not by the tablet's view-model. A difference is a defect of
@@ -525,8 +526,7 @@ async function run(browser, o, live) {
   })
   const attemptNow = async (bib) => (await rest(`/api/phases/${encodeURIComponent(phaseId)}/attempts`)).attempts.find((a) => a.bib === bib)
 
-  async function correct(g, label) {
-    const value = pick(g)
+  async function correct(g, label, value = pick(g)) {
     const cell = cellOf(target.bib, g.number)
     await cell.scrollIntoViewIfNeeded()
     // Record every state the cell goes through, so that a short pending interval is not missed by polling.
@@ -545,7 +545,7 @@ async function run(browser, o, live) {
     })
     const before = writes.length
     await focusCell(cell)
-    await page.keyboard.press(String(value))
+    await page.keyboard.press(value === null ? 'Delete' : String(value))
     for (let i = 0; i < 50 && writes.length === before; i++) await sleep(100)
     const w = writes[before]
     if (!w || w.status !== 202) {
@@ -629,6 +629,38 @@ async function run(browser, o, live) {
     log(`  echo off: write ${second.writeId} pending 12 s later, ${ageNote}, the write reads ${w?.status}, player ${JSON.stringify(s2.writes)}`)
   }
   await echo('on')
+
+  // a clear (Delete): value null, answered 202, the cell empty at once with the marker, then confirmed with null
+  if (first) {
+    const s3 = await player()
+    hold.ms = 1500
+    const clear = await correct(g1, 'clear', null)
+    if (clear) {
+      let confirmed = null
+      for (let i = 0; i < 100; i++) {
+        confirmed = (await getJson(SERVER, `/api/writes/${clear.writeId}`)).body
+        if (confirmed && confirmed.status !== 'pending') break
+        await sleep(100)
+      }
+      const held = known((await attemptNow(target.bib)).gates).find((g) => g.number === g1.number)?.penalty
+      for (let i = 0; i < 60 && (await statesOf(clear.cell)).at(-1).pending; i++) await sleep(100)
+      hold.ms = 0
+      const states = await statesOf(clear.cell)
+      const pendingState = states.filter((s) => s.pending).at(-1)
+      if (!pendingState) fail(P2, `clear: the cell of gate ${g1.number} was never marked pending (states ${JSON.stringify(states.map((s) => [s.pending, s.text]))})`)
+      else if (pendingState.text !== '') fail(P2, `clear: the pending cell showed "${pendingState.text}", not the empty value`)
+      if (states[states.length - 1].pending) fail(P2, 'clear: the pending marker is still there after the echo')
+      if (!confirmed || confirmed.status !== 'confirmed') fail(P2, `clear: GET /api/writes/${clear.writeId} reads ${JSON.stringify(confirmed)} instead of confirmed`)
+      else if (confirmed.confirmedValue?.gate !== g1.number || confirmed.confirmedValue.value !== null) fail(P2, `clear: confirmedValue ${JSON.stringify(confirmed.confirmedValue)} instead of gate ${g1.number} value null`)
+      if (held !== null) fail(P2, `clear: the Attempt's gate ${g1.number} holds ${held}, not null`)
+      const text = await clear.cell.evaluate((td) => [...td.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join('').trim())
+      if (text !== '') fail(P2, `clear: the cell shows "${text}" after the echo, not empty`)
+      log(`  clear: write ${clear.writeId}: cell empty and pending, then empty without the marker; the write reads ${confirmed?.status} with confirmedValue ${JSON.stringify(confirmed?.confirmedValue)}, gate ${g1.number} holds ${held}`)
+    }
+    hold.ms = 0
+    const s4 = await player()
+    if (s4.writes.commands !== s3.writes.commands + 1 || s4.writes.applied !== s3.writes.applied + 1) fail(P2, `clear: the player counts ${JSON.stringify(s4.writes)} after one clear (before ${JSON.stringify(s3.writes)})`)
+  }
   partDone(P2)
 
   // ---- 3. checks and flags ------------------------------------------------------------------------------------------------------

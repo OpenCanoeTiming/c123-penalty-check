@@ -27,7 +27,7 @@ c123-xml-tools           standalone browser tools for Canoe123 XML files
 
 ## How it works with the server
 
-The app reads attempts, gates, results and the on-course set from [c123-server](https://github.com/OpenCanoeTiming/c123-server) (REST, then the `/ws` WebSocket) and shows them; it never interprets them. Its one write to the timing data is a penalty of 0, 2 or 50 on a finished, closed run. Checks and flags are kept by the server, so every tablet sees the same state. Details: [docs/API.md](docs/API.md).
+The app reads attempts, gates, results and the on-course set from [c123-server](https://github.com/OpenCanoeTiming/c123-server) (REST, then the `/ws` WebSocket) and shows them; it never interprets them. Its one write to the timing data is a penalty of 0, 2 or 50, or a clear of the gate (`null`), on a finished, closed run. Checks and flags are kept by the server, so every tablet sees the same state. Details: [docs/API.md](docs/API.md).
 
 ## Development
 
@@ -61,12 +61,13 @@ npm run lint
 | Input | Action |
 |-------|--------|
 | `0`, `2`, `5` | Set penalty 0, 2 or 50 in the active cell |
+| Delete / Backspace | Remove the penalty: the gate is empty again, which is not 0 |
 | Arrow keys, Tab, Shift+Tab | Move between cells |
 | Home / End | First / last gate in the row (with Ctrl: first / last row) |
 | Page Up / Page Down | Ten rows up / down |
 | Enter / Escape | Confirm / cancel; Escape also closes a dialog |
 | Tap 2×, 3×, 4× | Set 0, 2, 50 |
-| Long press or right-click | Open the menu |
+| Long press or right-click | Open the menu (0, 2, 50, Delete, check, flag) |
 
 More: [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
 

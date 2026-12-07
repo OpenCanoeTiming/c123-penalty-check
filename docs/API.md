@@ -20,13 +20,13 @@ package `@opencanoetiming/c123-contract`.
 
 | Command | Call | Code |
 |---------|------|------|
-| Penalty (0, 2 or 50) on a finished, closed run | `POST /api/attempts/{phaseId}/{bib}/penalty`, body `{ gate, value }`, with an `Idempotency-Key` | `src/commands/penalty.ts` |
+| Penalty (0, 2, 50, or `null` to clear the gate) on a finished, closed run | `POST /api/attempts/{phaseId}/{bib}/penalty`, body `{ gate, value }`, with an `Idempotency-Key` | `src/commands/penalty.ts` |
 | Check a gate, or re-verify it | `PUT /api/attempts/{phaseId}/{bib}/checks/{gate}` | `src/commands/checks.ts` |
 | Remove a check | `DELETE /api/attempts/{phaseId}/{bib}/checks/{gate}` | `src/commands/checks.ts` |
 | Raise a flag | `POST /api/attempts/{phaseId}/{bib}/flags`, with an `Idempotency-Key` | `src/commands/flags.ts` |
 | Resolve a flag | `POST /api/flags/{flagId}/resolution` | `src/commands/flags.ts` |
 
-The penalty is the only write to the timing data. The tablet offers no status or mark write and keeps no
+The penalty is the only write to the timing data. A clear (`value: null`, the Delete key or the menu entry) is the same write: the same route, key and refusals; the key is always present, and `null` is not `0`. The judge's own clear removes the gate's check per `checkOnOwnWrite`. The tablet offers no status or mark write and keeps no
 channel to Canoe123. The grid shows the server's value, a correction is marked pending until the server
 reports it confirmed, mismatched or superseded (`src/view/writes.ts`).
 
