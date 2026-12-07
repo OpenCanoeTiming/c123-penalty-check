@@ -5,7 +5,7 @@
   "reason": "Hand-authored from CONTRACTS \u00a72.6, \u00a73.2, \u00a74 and \u00a77.2 shapes: one slalom race on a four-gate course with four placed finishers and nobody on course. Steps: the first finisher's result is retracted (status not-started, the result fields not-yet); the second's finish is contradicted by the on-course stream (status on-course, outcome running, placement not-yet); the third gets a new run generation (run 2, every run-scoped field not-yet); the fourth bib's entry is re-pointed to another competitor. Evidence for the tablet's grid rows only; it says nothing about how the domain layer derives these values."
  },
  "domainLayerVersion": {
-  "contract": "0.2.0"
+  "contract": "0.5.0"
  },
  "asOfSeq": 0,
  "steps": [

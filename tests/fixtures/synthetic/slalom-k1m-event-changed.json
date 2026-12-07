@@ -5,7 +5,7 @@
     "reason": "Hand-authored from CONTRACTS §1.6 and §7.2 (event.changed; RULINGS R-25) on the slalom-k1m-one-run hydration: the organiser fills in the event details in Canoe123, sent as event.changed with the held eventId and a new name; then the operator starts a new event, sent as event.changed with another eventId. Evidence for the tablet store only."
   },
   "domainLayerVersion": {
-    "contract": "0.2.0"
+    "contract": "0.5.0"
   },
   "asOfSeq": 0,
   "steps": [

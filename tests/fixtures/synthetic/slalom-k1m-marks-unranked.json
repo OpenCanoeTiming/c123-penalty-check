@@ -5,7 +5,7 @@
   "reason": "Hand-authored from CONTRACTS \u00a72.6, \u00a73.2 and \u00a75 shapes: one slalom race on a four-gate course with one upstream gate. Two placed finishers, a DSQ and a DNS (outcome no-result), a non-ranked finisher with a time and no placement, an untimed placed row (outcome unavailable{not-applicable}), a RAL placed last, a left-without-finish, an athlete on course and a bib whose Entry is not held. One step: the running time of the athlete on course turns from whole seconds into decimals (a split hold) while status stays on-course. Evidence for the tablet's grid rows only; it says nothing about how the domain layer derives these values."
  },
  "domainLayerVersion": {
-  "contract": "0.2.0"
+  "contract": "0.5.0"
  },
  "asOfSeq": 0,
  "steps": [

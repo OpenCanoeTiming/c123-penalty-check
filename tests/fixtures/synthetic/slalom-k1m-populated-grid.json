@@ -5,7 +5,7 @@
     "reason": "Hand-authored from CONTRACTS \u00a77.1 shapes on the slalom-k1m-one-run hydration: one slalom race of one run on a 30-gate course with six upstream gates, 30 finished Attempts with gate penalties, and no later step. Enough rows and gates for the grid to scroll both ways. Evidence for the tablet's rendering only."
   },
   "domainLayerVersion": {
-    "contract": "0.2.0"
+    "contract": "0.5.0"
   },
   "asOfSeq": 0,
   "steps": [

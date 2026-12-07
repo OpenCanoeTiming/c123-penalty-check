@@ -5,7 +5,7 @@
     "reason": "Hand-authored from CONTRACTS §2.6, §2.9, §2.10, §7.2 (attempt.deleted, attempt.updated) and §9.12 on the slalom-k1m-one-run hydration with checks on bibs 1 and 2 and a resolved flag on bib 2: a judge writes on bib 2; the operator swaps the competitors of bibs 1 and 4, which arrives as two attempt.updated with a re-pointed entry; bib 2 is then removed upstream: its pending write resolved mismatched without confirmedValue, attempt.deleted, and the standing without it, in one unit; bib 2 returns as attempt.updated, whole, followed by its check, its flag and the standing. Evidence for the tablet store only."
   },
   "domainLayerVersion": {
-    "contract": "0.2.0"
+    "contract": "0.5.0"
   },
   "asOfSeq": 0,
   "steps": [

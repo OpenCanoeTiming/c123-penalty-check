@@ -5,7 +5,7 @@
     "reason": "Hand-authored from CONTRACTS §2.9, §4, §7.2 and §7.3 on the slalom-k1m-one-run hydration: a judge writes 2 on gate 4 of bib 1, a finished run off course; the server pushes the optimistic value on gates and the pending WriteRequest in one unit; the echo confirms it; later the operator changes gate 4 to 50 in Canoe123. Evidence for the tablet's write confirmation only."
   },
   "domainLayerVersion": {
-    "contract": "0.2.0"
+    "contract": "0.5.0"
   },
   "asOfSeq": 0,
   "steps": [

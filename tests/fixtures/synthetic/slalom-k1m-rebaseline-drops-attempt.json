@@ -5,7 +5,7 @@
     "reason": "Hand-authored from CONTRACTS §2.10, §4, §7.2 (attempt.deleted, scope.replaced) on the slalom-k1m-one-run hydration with checks on bibs 1 and 5 and a resolved flag on bib 2: a judge writes on bib 1; a re-baseline of K1M_BR1_6 re-reads a snapshot without bib 5: attempt.deleted precedes the unit's scope.replaced, which carries the four remaining Attempts (bib 3 with gate 4 now judged) and the phase standing. Evidence for the tablet store only."
   },
   "domainLayerVersion": {
-    "contract": "0.2.0"
+    "contract": "0.5.0"
   },
   "asOfSeq": 0,
   "steps": [

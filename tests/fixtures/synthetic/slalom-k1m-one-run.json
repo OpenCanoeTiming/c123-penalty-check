@@ -5,7 +5,7 @@
     "reason": "Hand-authored from CONTRACTS §7.1/§7.2 shapes: one slalom race of one run on a six-gate course with one upstream gate; five Attempts (finished clean, finished with a touch and a missed gate, on course, not started, DNF); the athlete on course finishes, upstream closes the run by dropping the finisher from the on-course list, and a gate penalty is changed after the closure. Evidence for the tablet's delta application and its tier-3 harness only; it says nothing about how the domain layer derives these values."
   },
   "domainLayerVersion": {
-    "contract": "0.2.0"
+    "contract": "0.5.0"
   },
   "asOfSeq": 0,
   "steps": [

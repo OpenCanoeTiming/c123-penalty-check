@@ -44,11 +44,18 @@ function row(overrides: Partial<GridRow> = {}): GridRow {
   }
 }
 
-function renderGrid(rows: GridRow[]) {
+function renderGrid(rows: GridRow[], offerClearPenalty?: boolean) {
   const onPenaltySubmit = vi.fn()
   render(
     <ClockProvider clock={gridClock}>
-      <ResultsGrid rows={rows} course={course} activeGateGroup={null} allGateGroups={[]} onPenaltySubmit={onPenaltySubmit} />
+      <ResultsGrid
+        rows={rows}
+        course={course}
+        activeGateGroup={null}
+        allGateGroups={[]}
+        onPenaltySubmit={onPenaltySubmit}
+        {...(offerClearPenalty === undefined ? {} : { offerClearPenalty })}
+      />
     </ClockProvider>
   )
   return onPenaltySubmit
@@ -143,12 +150,89 @@ describe('read-only rows', () => {
     expect(rowOf('3').className).not.toMatch(/runOpen|readOnly/)
   })
 
-  it('still sends from a writable row, and Delete and Backspace send nothing', () => {
-    const onPenaltySubmit = renderGrid([row({ writable: { writable: true } })])
+  it.each(['Delete', 'Backspace'])('%s: sends the gate with null, which is not 0', (key) => {
+    const onPenaltySubmit = renderGrid([row({ gates: [2, 0, 0, 0], writable: { writable: true } })])
+    focusFirstCell()
+    press(key)
+    expect(onPenaltySubmit).toHaveBeenCalledTimes(1)
+    expect(onPenaltySubmit).toHaveBeenCalledWith('r1', 11, null)
+    press('2')
+    expect(onPenaltySubmit).toHaveBeenLastCalledWith('r1', 11, 2)
+  })
+
+  it.each(['Delete', 'Backspace'])('%s on a read-only row sends nothing and the reason is announced', (key) => {
+    const onPenaltySubmit = renderGrid([row({ writable: { writable: false, reason: 'run-open' } })])
+    focusFirstCell()
+    press(key)
+    expect(onPenaltySubmit).not.toHaveBeenCalled()
+    expect(screen.getByRole('status')).toHaveTextContent('run still open')
+  })
+
+  it('Delete on a cell that shows no penalty sends nothing (#227 choice 3)', () => {
+    const onPenaltySubmit = renderGrid([row({ gates: [null, 0, 0, 0], writable: { writable: true } })])
     focusFirstCell()
     press('Delete')
     press('Backspace')
     expect(onPenaltySubmit).not.toHaveBeenCalled()
+  })
+
+  it('Delete on a cell that shows 0 clears it: a judged 0 is a penalty to cancel', () => {
+    const onPenaltySubmit = renderGrid([row({ writable: { writable: true } })])
+    focusFirstCell()
+    press('Delete')
+    expect(onPenaltySubmit).toHaveBeenCalledWith('r1', 11, null)
+  })
+
+  it('with offerClearPenalty false Delete and Backspace send nothing, and the menu has no Delete', () => {
+    const onPenaltySubmit = renderGrid([row({ gates: [2, 0, 0, 0], writable: { writable: true } })], false)
+    focusFirstCell()
+    press('Delete')
+    press('Backspace')
+    expect(onPenaltySubmit).not.toHaveBeenCalled()
+    fireEvent.contextMenu(screen.getAllByRole('gridcell')[0])
+    expect(screen.queryByRole('menuitem', { name: /Delete/ })).toBeNull()
+  })
+
+  it('does not turn two, three or four taps into a clear', () => {
+    const onPenaltySubmit = renderGrid([row({ gates: [2, 2, 2, 2], writable: { writable: true } })])
+    const cells = screen.getAllByRole('gridcell')
+    for (const [i, taps] of [[0, 2], [1, 3], [2, 4]]) {
+      for (let t = 0; t < taps; t++) fireEvent.click(cells[i])
+      act(() => gridClock.advance(500))
+    }
+    expect(onPenaltySubmit.mock.calls.map((c) => c[2])).toEqual([0, 2, 50])
+  })
+
+  it('the cell menu lists Delete (Del) below 0, 2 and 50, and it sends null', () => {
+    const onPenaltySubmit = renderGrid([row({ gates: [2, 0, 0, 0], writable: { writable: true } })])
+    fireEvent.contextMenu(screen.getAllByRole('gridcell')[0])
+    const items = screen.getAllByRole('menuitem').map((i) => i.textContent)
+    expect(items.slice(0, 4)).toEqual(['Clear (0)0', 'Touch (2s)2', 'Missed (50s)5', 'DeleteDel'])
+    fireEvent.click(screen.getByRole('menuitem', { name: /Delete/ }))
+    expect(onPenaltySubmit).toHaveBeenCalledWith('r1', 11, null)
+  })
+
+  it('the menu Delete is disabled on a read-only row', () => {
+    const onPenaltySubmit = renderGrid([row({ writable: { writable: false, reason: 'team-boat' } })])
+    fireEvent.contextMenu(screen.getAllByRole('gridcell')[0])
+    const item = screen.getByRole('menuitem', { name: /Delete/ })
+    expect(item).toBeDisabled()
+    fireEvent.click(item)
+    expect(onPenaltySubmit).not.toHaveBeenCalled()
+  })
+
+  it('the menu Delete is disabled on a cell that shows no penalty', () => {
+    const onPenaltySubmit = renderGrid([row({ gates: [null, 2, 0, 0], writable: { writable: true } })])
+    fireEvent.contextMenu(screen.getAllByRole('gridcell')[0])
+    const item = screen.getByRole('menuitem', { name: /Delete/ })
+    expect(item).toBeDisabled()
+    fireEvent.click(item)
+    expect(onPenaltySubmit).not.toHaveBeenCalled()
+  })
+
+  it('still sends 2 from a writable row', () => {
+    const onPenaltySubmit = renderGrid([row({ writable: { writable: true } })])
+    focusFirstCell()
     press('2')
     expect(onPenaltySubmit).toHaveBeenCalledWith('r1', 11, 2)
   })

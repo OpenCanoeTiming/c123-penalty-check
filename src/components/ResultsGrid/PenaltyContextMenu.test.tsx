@@ -176,11 +176,17 @@ describe('PenaltyContextMenu structure', () => {
     expect(screen.getByRole('separator')).toBeInTheDocument()
   })
 
-  it('still renders the original value options', () => {
+  it('renders the value options, and Delete (Del) below them (#227)', () => {
     render(<PenaltyContextMenu {...base} />)
     expect(screen.getByText('Clear (0)')).toBeInTheDocument()
     expect(screen.getByText('Touch (2s)')).toBeInTheDocument()
     expect(screen.getByText('Missed (50s)')).toBeInTheDocument()
+    expect(screen.getByText('Delete').closest('button')).toHaveTextContent('Del')
+    expect(screen.queryByRole('menuitem', { name: /Delete/ })).toBeEnabled()
+  })
+
+  it('has no Delete when the clear is not offered', () => {
+    render(<PenaltyContextMenu {...base} offerClear={false} />)
     expect(screen.queryByText('Delete')).not.toBeInTheDocument()
   })
 })

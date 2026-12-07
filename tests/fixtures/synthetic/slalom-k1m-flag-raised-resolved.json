@@ -5,7 +5,7 @@
     "reason": "Hand-authored from CONTRACTS §2.10, §7.1, §7.2 and §7.4 shapes on the slalom-k1m-one-run hydration: one resolved flag hydrated from GET /api/phases/{phaseId}/checks; a judge raises a flag on gate 3 of bib 1 with a suggested value; the chief judge resolves it without changing the penalty. Evidence for the tablet store only."
   },
   "domainLayerVersion": {
-    "contract": "0.2.0"
+    "contract": "0.5.0"
   },
   "asOfSeq": 0,
   "steps": [
