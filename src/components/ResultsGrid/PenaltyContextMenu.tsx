@@ -27,6 +27,10 @@ export interface PenaltyContextMenuProps {
   canVerify: boolean
   /** Why the row takes no penalty write; null when it does. Disables the penalty entries. */
   readOnlyReason?: string | null
+  /** Whether the "Delete" entry (clear the gate) is offered at all. */
+  offerClear?: boolean
+  /** Whether the gate shows a penalty to clear; the entry is disabled on an empty gate. */
+  canClear?: boolean
   /** The gate's open flag, or null if it has none. A resolved flag does not count. */
   openFlag: FlagView | null
   /** Toggle verification of this gate (Space) */
@@ -61,6 +65,8 @@ export function PenaltyContextMenu({
   canVerify,
   openFlag,
   readOnlyReason = null,
+  offerClear = true,
+  canClear = true,
   onToggleCheck,
   onVerifySection,
   onAddFlag,
@@ -157,6 +163,18 @@ export function PenaltyContextMenu({
           </button>
         )
       })}
+
+      {offerClear && (
+        <button
+          className={styles.menuItem}
+          onClick={() => handleSelect(null)}
+          disabled={readOnlyReason !== null || !canClear}
+          role="menuitem"
+        >
+          <span className={styles.menuItemLabel}>Delete</span>
+          <span className={styles.menuItemShortcut}>Del</span>
+        </button>
+      )}
 
       {readOnlyReason !== null && (
         <div className={styles.note} role="note">

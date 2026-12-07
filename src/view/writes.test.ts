@@ -56,6 +56,32 @@ describe('writeEntries', () => {
     ])
   })
 
+  it('marks the entry of a clear, which an entry with a value or none is not (CONTRACTS §7.3)', () => {
+    const clear = run('slalom-k1m-clear-pending-confirmed', 3) // pending, gate 2 of bib 2
+    const [entry] = writeEntries(clear.state, ['w-0001'], [], clear.clock.now())
+    expect(entry).toMatchObject({ status: 'pending', bib: '2', gate: 2, value: null, clear: true })
+    const value = run('slalom-k1m-write-stays-pending')
+    expect(writeEntries(value.state, ['w-0001'], [], value.clock.now())[0].clear).toBeFalsy()
+    const held: Correction[] = [{ attemptId: BIB1, gate: 5, value: null, state: 'waiting-for-close' }]
+    expect(writeEntries(value.state, [], held, value.clock.now())[0]).toMatchObject({ gate: 5, value: null, clear: true })
+  })
+
+  it('a clear that resolved mismatched reads what Canoe123 holds, or that it holds no penalty', () => {
+    const h = run('slalom-k1m-clear-pending-confirmed', 3)
+    const write = h.state.writes['w-0001']
+    const mismatched = (confirmedValue: unknown) => ({
+      ...h.state,
+      writes: { 'w-0001': { ...write, status: 'mismatched', confirmedValue } as typeof write },
+    })
+    expect(writeEntries(mismatched({ gate: 2, value: 2 }), ['w-0001'], [], 0)[0].text).toBe('Canoe123 holds 2')
+    // a correction to 2 that Canoe123 answers with an empty gate
+    const toTwo = {
+      ...h.state,
+      writes: { 'w-0001': { ...write, requestedValue: { gate: 2, value: 2 }, status: 'mismatched', confirmedValue: { gate: 2, value: null } } as typeof write },
+    }
+    expect(writeEntries(toTwo, ['w-0001'], [], 0)[0].text).toBe('Canoe123 holds no penalty')
+  })
+
   it('does not list a confirmed write', () => {
     const h = run('slalom-k1m-write-confirmed-later-change')
     expect(writeEntries(h.state, ['w-0001'], [], h.clock.now())).toEqual([])

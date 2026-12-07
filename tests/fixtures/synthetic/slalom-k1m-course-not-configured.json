@@ -5,7 +5,7 @@
   "reason": "Hand-authored from CONTRACTS \u00a72.6 and \u00a72.12 shapes: one slalom race whose course has an empty layout, so Course.gates and every Attempt's gates are unavailable{not-configured} while outcome.penaltySeconds still carries the penalty sum: a placed finisher with 4 s and an athlete on course with 2 s. Evidence for the tablet's grid rows only; it says nothing about how the domain layer derives these values."
  },
  "domainLayerVersion": {
-  "contract": "0.2.0"
+  "contract": "0.5.0"
  },
  "asOfSeq": 0,
  "steps": [

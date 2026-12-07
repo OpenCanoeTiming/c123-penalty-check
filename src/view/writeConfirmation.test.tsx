@@ -363,6 +363,164 @@ describe('the judge’s own correction checks the gate (#194 choice 2)', () => {
   })
 })
 
+describe('a clear: Delete is a correction with value null (#227; CONTRACTS §7.3)', () => {
+  const CLEAR = 'slalom-k1m-clear-pending-confirmed'
+  const CHECK_URL = `/api/attempts/${PHASE}/2/checks/2`
+  const checkAt2 = (view: TabletView) => rowOf(view, BIB2).gateStates[1].check
+
+  /** The judge clears gate 2 of bib 2 (a 2), and the server accepts it with the fixture's pending WriteRequest. */
+  async function clearAccepted(m: ReturnType<typeof mountHook>) {
+    act(() => m.actions().submitPenalty(BIB2, 2, null))
+    await m.server.calls.at(-1)!.reply(202, acceptedBody(m.fixture))
+  }
+
+  it('is on by default, and sends { gate, value: null } with a new Idempotency-Key for each clear', () => {
+    expect(DEFAULT_TABLET_POLICY.offerClearPenalty).toBe(true)
+    const m = mountHook(CLEAR)
+    expect(valueAt(m.view(), BIB2, 2)).toBe(2)
+    act(() => m.actions().submitPenalty(BIB2, 2, null))
+    act(() => m.actions().submitPenalty(BIB2, 2, null))
+    expect(m.server.sent()).toEqual([
+      ['POST', `/api/attempts/${PHASE}/2/penalty`],
+      ['POST', `/api/attempts/${PHASE}/2/penalty`],
+    ])
+    const [a, b] = m.server.calls
+    expect(a.init?.body).toBe(JSON.stringify({ gate: 2, value: null }))
+    expect(JSON.parse(String(a.init?.body))).toHaveProperty('value', null)
+    expect(a.init?.headers?.['Idempotency-Key']).toEqual(expect.any(String))
+    expect(a.init?.headers?.['Idempotency-Key']).not.toBe(b.init?.headers?.['Idempotency-Key'])
+  })
+
+  it('shows the cell empty at once with the pending marker, lists the clear with its age, and the confirmation clears the marker only', async () => {
+    const m = mountHook(CLEAR)
+    await clearAccepted(m)
+    expect(valueAt(m.view(), BIB2, 2)).toBe(2) // the 202 carries no value; only a push does
+    m.playTo(2) // the optimistic null and the pending WriteRequest, one unit
+    expect(valueAt(m.view(), BIB2, 2)).toBeNull()
+    expect(writeAt(m.view(), BIB2, 2)).toBe('pending')
+    expect(entry(m.view())).toMatchObject({ status: 'pending', bib: '2', gate: 2, value: null, clear: true, text: expect.stringMatching(/^pending \d+ s$/) })
+    expect(entry(m.view()).actions).toEqual(['send-again', 'dismiss'])
+
+    m.playTo(4) // the echo carries the gate blank
+    expect(valueAt(m.view(), BIB2, 2)).toBeNull()
+    expect(writeAt(m.view(), BIB2, 2)).toBeNull()
+    expect(m.view().writes).toEqual([])
+  })
+
+  it('an entry with a value is not a clear', async () => {
+    const m = mountHook('slalom-k1m-write-stays-pending')
+    await submitAccepted(m)
+    m.playTo(2)
+    expect(entry(m.view()).clear).toBeFalsy()
+  })
+
+  it('send again of a clear sends null with a new key, and dismisses the old entry', async () => {
+    const m = mountHook(CLEAR)
+    await clearAccepted(m)
+    m.playTo(2)
+    const pending = entry(m.view())
+    act(() => m.actions().writeAction!(pending.id, 'send-again'))
+    const again = m.server.calls.at(-1)!
+    expect([again.init?.method, again.url, again.init?.body]).toEqual([
+      'POST',
+      `${SERVER}/api/attempts/${PHASE}/2/penalty`,
+      JSON.stringify({ gate: 2, value: null }),
+    ])
+    expect(again.init?.headers?.['Idempotency-Key']).not.toBe(m.server.calls[0].init?.headers?.['Idempotency-Key'])
+    expect(m.view().writes.map((w) => w.id)).not.toContain(pending.id)
+  })
+
+  it('a clear for a run that is still open is sent again on the closure, with the same key', async () => {
+    const m = mountHook(CLEAR)
+    act(() => m.actions().submitPenalty(BIB2, 2, null))
+    await m.server.calls[0].reply(409, {
+      error: { code: 'write-not-possible', message: 'still listed', details: { reason: 'run-not-closed' } },
+    } as ErrorEnvelope)
+    expect(entry(m.view())).toMatchObject({ status: 'waiting-for-close', gate: 2, value: null, clear: true, actions: ['withdraw'] })
+    m.playTo(1)
+    expect(m.server.sent()).toHaveLength(2)
+    expect(m.server.calls[1].init?.body).toBe(JSON.stringify({ gate: 2, value: null }))
+    expect(m.server.calls[1].init?.headers?.['Idempotency-Key']).toBe(m.server.calls[0].init?.headers?.['Idempotency-Key'])
+  })
+
+  it('a clear refused as upstream-disconnected is listed and not retried by itself', async () => {
+    const m = mountHook(CLEAR)
+    act(() => m.actions().submitPenalty(BIB2, 2, null))
+    await m.server.calls[0].reply(409, {
+      error: { code: 'write-not-possible', message: 'no upstream', details: { reason: 'upstream-disconnected' } },
+    } as ErrorEnvelope)
+    expect(entry(m.view())).toMatchObject({ status: 'refused', clear: true })
+    m.playTo(4)
+    m.advance(HOUR)
+    expect(m.server.sent()).toHaveLength(1)
+  })
+
+  it('with offerClearPenalty false nothing is sent', () => {
+    const m = mountHook(CLEAR, { ...DEFAULT_TABLET_POLICY, offerClearPenalty: false })
+    act(() => m.actions().submitPenalty(BIB2, 2, null))
+    expect(m.server.calls).toEqual([])
+    act(() => m.actions().submitPenalty(BIB2, 2, 0)) // a correction is unaffected
+    expect(m.server.calls).toHaveLength(1)
+  })
+
+  it('is refused on a row that may not be written', () => {
+    const m = mountHook(CLEAR)
+    act(() => m.actions().submitPenalty(BIB3, 3, null))
+    expect(m.server.calls).toEqual([])
+  })
+
+  describe('the check on the gate (#227 choice 2)', () => {
+    it('on-accept: the gate’s check is removed when the server accepts the clear, never before', async () => {
+      const m = mountHook(CLEAR)
+      expect(checkAt2(m.view())).toBe('verified')
+      act(() => m.actions().submitPenalty(BIB2, 2, null))
+      expect(m.server.sent()).toEqual([['POST', `/api/attempts/${PHASE}/2/penalty`]])
+      await m.server.calls[0].reply(202, acceptedBody(m.fixture))
+      expect(m.server.sent()).toEqual([
+        ['POST', `/api/attempts/${PHASE}/2/penalty`],
+        ['DELETE', CHECK_URL],
+      ])
+      expect(checkAt2(m.view())).toBe('verified') // shown on the server's answer
+      await m.server.calls[1].reply(204, null)
+      expect(checkAt2(m.view())).toBe('plain')
+    })
+
+    it('sets no check on the empty gate', async () => {
+      const m = mountHook(CLEAR)
+      await clearAccepted(m)
+      expect(m.server.sent().filter(([method]) => method === 'PUT')).toEqual([])
+    })
+
+    it('removes none for a clear the server refused', async () => {
+      const m = mountHook(CLEAR)
+      act(() => m.actions().submitPenalty(BIB2, 2, null))
+      await m.server.calls[0].reply(409, {
+        error: { code: 'write-not-possible', message: 'no upstream', details: { reason: 'upstream-disconnected' } },
+      } as ErrorEnvelope)
+      expect(m.server.sent()).toEqual([['POST', `/api/attempts/${PHASE}/2/penalty`]])
+    })
+
+    it('on-confirmed: removed when the clear is confirmed', async () => {
+      const m = mountHook(CLEAR, { ...DEFAULT_TABLET_POLICY, checkOnOwnWrite: 'on-confirmed' })
+      await clearAccepted(m)
+      m.playTo(2)
+      expect(m.server.sent()).toEqual([['POST', `/api/attempts/${PHASE}/2/penalty`]])
+      m.playTo(4)
+      expect(m.server.sent()).toEqual([
+        ['POST', `/api/attempts/${PHASE}/2/penalty`],
+        ['DELETE', CHECK_URL],
+      ])
+    })
+
+    it('never: the check is left', async () => {
+      const m = mountHook(CLEAR, { ...DEFAULT_TABLET_POLICY, checkOnOwnWrite: 'never' })
+      await clearAccepted(m)
+      m.playTo(4)
+      expect(m.server.sent()).toEqual([['POST', `/api/attempts/${PHASE}/2/penalty`]])
+    })
+  })
+})
+
 describe('who may be written', () => {
   it('goes into each row with its reason; a correction of a row that may not be written is not sent', () => {
     const m = mountHook('slalom-k1m-write-pending-confirmed')
@@ -447,6 +605,23 @@ describe('the list in the shell', () => {
     expect(within(list()).getByText('Canoe123 holds 50')).toBeInTheDocument()
     fireEvent.click(within(list()).getByRole('button', { name: 'Dismiss' }))
     expect(screen.queryByText('Canoe123 holds 50')).toBeNull()
+  })
+
+  it('lists a clear as "Bib 2 · gate 2 · delete" with its age, Send again and Dismiss', async () => {
+    localStorage.setItem(TRACKED_WRITES_KEY, JSON.stringify(['w-0001']))
+    const s = mountShell('slalom-k1m-clear-pending-confirmed')
+    s.playTo(2)
+    s.goLive()
+    await s.server.calls[0].reply(200, acceptedBody(s.fixture))
+    openList()
+    expect(within(list()).getByText('Bib 2 · gate 2 · delete')).toBeInTheDocument()
+    expect(within(list()).getByText('pending 0 s')).toBeInTheDocument()
+    expect(within(list()).getByRole('button', { name: 'Send again' })).toBeInTheDocument()
+    expect(within(list()).getByRole('button', { name: 'Dismiss' })).toBeInTheDocument()
+    expect(within(list()).queryByText(/· null|· 0$/)).toBeNull()
+    const cell = screen.getByRole('gridcell', { name: /^Gate 2, Bib 2,/ })
+    expect(cell.textContent).toBe('')
+    expect(cell.getAttribute('aria-label')).toMatch(/correction pending/)
   })
 
   it('shows the removed-bib text', async () => {

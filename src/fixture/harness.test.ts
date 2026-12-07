@@ -60,7 +60,7 @@ describe('fixture files (TEST-ARCHITECTURE §4)', () => {
 
   it('throws, loudly, on a domainLayerVersion.contract other than the pinned package', () => {
     expect(() => loadFixture(variant((f) => (f.domainLayerVersion.contract = '0.1.0')))).toThrow(
-      /domainLayerVersion\.contract 0\.1\.0 differs .* 0\.2\.0/
+      /domainLayerVersion\.contract 0\.1\.0 differs .* 0\.5\.0/
     )
   })
 

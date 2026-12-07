@@ -58,10 +58,10 @@ function withWrites(state: StoreState, answered: Readonly<Record<string, WriteRe
 }
 
 /** The target cell of a WriteRequest (§7.3: `{ gate, value }`). */
-function requestedCell(write: WriteRequest): { gate: number; value: 0 | 2 | 50 } | null {
+function requestedCell(write: WriteRequest): { gate: number; value: 0 | 2 | 50 | null } | null {
   const v = write.requestedValue as { gate?: unknown; value?: unknown } | null
   if (typeof v !== 'object' || v === null || typeof v.gate !== 'number') return null
-  return v.value === 0 || v.value === 2 || v.value === 50 ? { gate: v.gate, value: v.value } : null
+  return v.value === 0 || v.value === 2 || v.value === 50 || v.value === null ? { gate: v.gate, value: v.value } : null
 }
 
 const attemptOf = (state: StoreState, phaseId: string, bib: string) =>
@@ -106,11 +106,23 @@ export function useTabletView(
     setAnswers((a) => settle(change(a), latest.current))
   }, [])
 
-  /** Checks the target gate of an own write; shown on the server's answer. */
+  /**
+   * Checks the target gate of an own write, or removes the gate's check when the write is a clear (#227
+   * choice 2); shown on the server's answer. An open flag is left alone.
+   */
   const checkWritten = useCallback(
     async (write: WriteRequest) => {
       const cell = requestedCell(write)
       if (!api || !cell) return
+      if (cell.value === null) {
+        const state = shownRef.current
+        const attempt = state ? attemptOf(state, write.target.phaseId, write.target.bib) : undefined
+        const held = state && attempt ? checkAt(state, attempt.attemptId, write.target.run, cell.gate) : undefined
+        if (!held) return
+        const removed = await removeCheck(api, write.target.phaseId, write.target.bib, cell.gate)
+        if (removed.ok) answer((a) => answerRemoval(a, held))
+        return
+      }
       const result = await putCheck(api, write.target.phaseId, write.target.bib, cell.gate)
       if (result.ok) answer((a) => answerCheck(a, result.body))
     },
@@ -287,7 +299,8 @@ export function useTabletView(
       const state = shownRef.current
       const attempt = state?.attempts[rowKey]
       // the Attempt may have gone between the render and the call: nothing to write
-      if (!corrections || !state || !attempt || value === null) return
+      if (!corrections || !state || !attempt) return
+      if (value === null && !policyRef.current.offerClearPenalty) return
       if (!writable(state, rowKey).writable) return
       void corrections.submit(attempt, gate, value)
     },

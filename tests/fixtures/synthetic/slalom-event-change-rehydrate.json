@@ -5,7 +5,7 @@
     "reason": "Hand-authored from CONTRACTS §1.6 and §7.2 (event.changed; RULINGS R-25) and CLIENT-OBLIGATIONS \"On-site clients\" (event.changed), on the slalom-k1m-one-run hydration of ev1, after the operator action seen in the M4 exit review (c123-penalty-check#169, claim 2): the operator starts a new event; the server sends event.changed for ev2, then the new event's classes and races arrive whole by push, and a second event.changed for ev2 follows once the snapshot states its details, with more races after it. The new event's races are C1W_BR1_1, C1W_BR2_2 and K1W_BR1_3. Evidence for the tablet transport and store only."
   },
   "domainLayerVersion": {
-    "contract": "0.2.0"
+    "contract": "0.5.0"
   },
   "asOfSeq": 0,
   "steps": [

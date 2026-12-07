@@ -8,7 +8,7 @@ import type { Settings } from '../hooks/useSettings'
 import type { Api } from '../transport/api'
 import type { TransportStatus } from '../transport/transport'
 import { TabletShell, type ShellGateGroups } from '../shell/TabletShell'
-import type { TabletPolicy } from './tabletPolicy'
+import { DEFAULT_TABLET_POLICY, type TabletPolicy } from './tabletPolicy'
 import type { TabletView } from './tabletView'
 import { useTabletView, type StoreSource } from './useTabletView'
 
@@ -69,6 +69,6 @@ export function TabletProvider({ source, link, api, policy, clock, storage, ...s
     update: groups.updateGroup,
     remove: groups.removeGroup,
   }
-  const tablet = <TabletShell view={view} actions={actions} gateGroups={gateGroups} {...shell} />
+  const tablet = <TabletShell view={view} actions={actions} gateGroups={gateGroups} offerClearPenalty={(policy ?? DEFAULT_TABLET_POLICY).offerClearPenalty} {...shell} />
   return clock ? <ClockProvider clock={clock}>{tablet}</ClockProvider> : tablet
 }

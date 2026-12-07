@@ -214,6 +214,8 @@ interface ResultsGridProps {
   allGateGroups: GateGroup[]
   onGroupSelect?: (groupId: string | null) => void
   onPenaltySubmit: (rowKey: string, gate: number, value: PenaltyValue) => void
+  /** Whether Delete clears a penalty (key and menu entry); `offerClearPenalty` of the tablet's policy; default true. */
+  offerClearPenalty?: boolean
   /** Toggle verification of a single gate (Space) */
   onToggleCheck?: (rowKey: string, gate: number) => void
   /** Verify every gate in a section at once (Shift+Space, or the boundary click target) */
@@ -259,6 +261,7 @@ export function ResultsGrid({
   allGateGroups,
   onGroupSelect,
   onPenaltySubmit,
+  offerClearPenalty = true,
   onToggleCheck,
   onVerifySection,
   onAddFlag,
@@ -387,12 +390,16 @@ export function ResultsGrid({
         announce(`Bib ${row.bib}: ${reason}`)
         return
       }
+      if (value === null) {
+        // a clear: only where there is a penalty to cancel (0 is one), and only when it is offered
+        if (!offerClearPenalty || row.gates[visibleGateIndices[colIndex]] == null) return
+      }
       onPenaltySubmit(row.key, numberAt(visibleGateIndices[colIndex]), value)
     },
-    [sortedRows, visibleGateIndices, onPenaltySubmit, numberAt, announce]
+    [sortedRows, visibleGateIndices, onPenaltySubmit, numberAt, announce, offerClearPenalty]
   )
 
-  // Keyboard input for penalty values (0, 2, 5; there is no Delete, #194 choice 7)
+  // Keyboard input for penalty values (0, 2, 5; Delete and Backspace clear the gate, #227)
   const { handleKeyDown: handleInputKeyDown } = useKeyboardInput({
     onPenaltyInput: (value: PenaltyValue) => {
       submitPenalty(position.row, position.column, value)
@@ -692,6 +699,12 @@ export function ResultsGrid({
   const contextMenuGate =
     contextMenuGateIndex !== undefined ? numberAt(contextMenuGateIndex) : null
 
+  // Whether the context menu's gate shows a penalty to clear (0 is one)
+  const contextMenuHasPenalty =
+    contextMenuRow !== null &&
+    contextMenuGateIndex !== undefined &&
+    contextMenuRow.gates[contextMenuGateIndex] != null
+
   // Whether the context menu's gate can be verified - mirrors
   // handleVerifyKeyDown's own check (raw value, not narrowed to
   // 0/2/50) so the menu and the keyboard agree on team-race gates, which
@@ -939,6 +952,8 @@ export function ResultsGrid({
           }
           canVerify={contextMenuCanVerify}
           readOnlyReason={contextMenuRow ? readOnlyReasonOf(contextMenuRow) : null}
+          offerClear={offerClearPenalty}
+          canClear={contextMenuHasPenalty}
           openFlag={
             contextMenuKey && contextMenuGate
               ? (contextMenuGateState?.openFlag ?? null)

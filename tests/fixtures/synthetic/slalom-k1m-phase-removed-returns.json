@@ -5,7 +5,7 @@
     "reason": "Hand-authored from CONTRACTS §2.4, §2.9, §2.10, §7.2 (phase.deleted, phase.updated) and §9.12, and DERIVATIONS §4.12 item 54 (h), on the slalom-k1m-one-run hydration extended to a pair: the first run K1M_BR1_6 with checks, a resolved flag and its phase standing, the second run K1M_BR2_6 with two Attempts, a check, its phase standing and the pair standing. A judge writes on bib 2 of the first run; upstream removes the first run: the pending write resolved mismatched without confirmedValue, phase.deleted, and the second run presenting siblingPhaseId null, in one unit, with no message per Attempt or Standing; the first run returns whole with its five Attempts, its check and flag, the second run naming it again, and its standings. Evidence for the tablet store only."
   },
   "domainLayerVersion": {
-    "contract": "0.2.0"
+    "contract": "0.5.0"
   },
   "asOfSeq": 0,
   "steps": [

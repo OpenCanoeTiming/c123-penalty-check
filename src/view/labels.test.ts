@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatDay, formatLabel, markLabel, RUN_LABELS } from './labels'
+import { formatDay, formatLabel, holdsText, markLabel, RUN_LABELS } from './labels'
 
 // CLIENT-OBLIGATIONS L45 (labels by a client-side lookup), L143, L144 (an unknown format verbatim), L68 (marks).
 
@@ -36,5 +36,11 @@ describe('labels', () => {
 
   it('shows an unknown mark verbatim', () => {
     expect(markLabel('xyz')).toBe('xyz')
+  })
+
+  it('reads an empty gate of Canoe123 as no penalty, never as "null"', () => {
+    expect(holdsText(null)).toBe('Canoe123 holds no penalty')
+    expect(holdsText(2)).toBe('Canoe123 holds 2')
+    expect(holdsText(0)).toBe('Canoe123 holds 0')
   })
 })

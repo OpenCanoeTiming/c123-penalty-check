@@ -44,12 +44,19 @@ describe('Settings', () => {
     expect(screen.queryByLabelText('Theme')).not.toBeInTheDocument()
   })
 
-  it('lists no Delete or Backspace shortcut: the server takes 0, 2 or 50 only (#194 choice 7)', () => {
+  it('lists Delete and Backspace as removing the penalty (#227)', () => {
     renderSettings()
     fireEvent.click(screen.getByRole('tab', { name: 'Keyboard' }))
 
     const list = screen.getByTestId('settings-keyboard-content')
-    expect(list).not.toHaveTextContent(/delete|backspace|remove penalty/i)
+    expect(list).toHaveTextContent(/Delete.*Remove penalty/)
+    expect(list).toHaveTextContent(/Backspace/)
+  })
+
+  it('with offerClearPenalty false lists no Delete, as before', () => {
+    renderSettings({ offerClearPenalty: false })
+    fireEvent.click(screen.getByRole('tab', { name: 'Keyboard' }))
+    expect(screen.getByTestId('settings-keyboard-content')).not.toHaveTextContent(/delete|backspace|remove penalty/i)
   })
 
   it('moves between tabs with the arrow keys', () => {

@@ -281,20 +281,31 @@ describe('useKeyboardInput', () => {
     })
   })
 
-  describe('no delete (#194 choice 7)', () => {
-    it.each(['Delete', 'Backspace'])('does not handle %s: nothing is sent and the key is left alone', (key) => {
+  describe('Delete clears the gate (CONTRACTS §7.3, value null)', () => {
+    it.each(['Delete', 'Backspace'])('%s is handled and enters null, which is not 0', (key) => {
       const onPenaltyInput = vi.fn()
       const { result } = renderHook(() => useKeyboardInput({ onPenaltyInput }))
       const event = createKeyboardEvent(key)
 
-      let handled = true
+      let handled = false
       act(() => {
         handled = result.current.handleKeyDown(event)
       })
 
-      expect(handled).toBe(false)
-      expect(event.preventDefault).not.toHaveBeenCalled()
-      expect(onPenaltyInput).not.toHaveBeenCalled()
+      expect(handled).toBe(true)
+      expect(event.preventDefault).toHaveBeenCalled()
+      expect(onPenaltyInput).toHaveBeenCalledTimes(1)
+      expect(onPenaltyInput).toHaveBeenCalledWith(null)
+    })
+
+    it('cancels a pending 5 instead of sending 50 after it', () => {
+      const onPenaltyInput = vi.fn()
+      const { result } = renderHook(() => useKeyboardInput({ onPenaltyInput }))
+      act(() => {
+        result.current.handleKeyDown(createKeyboardEvent('5'))
+        result.current.handleKeyDown(createKeyboardEvent('Delete'))
+      })
+      expect(onPenaltyInput.mock.calls).toEqual([[null]])
     })
   })
 

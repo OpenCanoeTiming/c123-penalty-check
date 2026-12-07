@@ -7,7 +7,7 @@ import fixtureAdmittedSchema from '@opencanoetiming/c123-contract/schemas/fixtur
 import observedSchema from '@opencanoetiming/c123-contract/schemas/observed.schema.json'
 
 const PACKAGE = '@opencanoetiming/c123-contract'
-const PINNED = '0.2.0'
+const PINNED = '0.5.0'
 
 function readJson(path: string): { [key: string]: unknown } {
   return JSON.parse(readFileSync(path, 'utf8'))

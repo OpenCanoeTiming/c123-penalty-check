@@ -5,7 +5,7 @@
   "reason": "Hand-authored from CONTRACTS \u00a71.3 and \u00a72.6 shapes (ADR-014): one slalom team race on a six-gate course. A finished crew whose gate cells are member sums as TCP carries them (0, 4, 52, 100, 150, 0; no memberPenalties before the next XML snapshot) and the penalty sum 306, and a crew on course whose later cells are not judged yet (null). Evidence for the tablet's grid rows only; it says nothing about how the domain layer derives these values."
  },
  "domainLayerVersion": {
-  "contract": "0.2.0"
+  "contract": "0.5.0"
  },
  "asOfSeq": 0,
  "steps": [

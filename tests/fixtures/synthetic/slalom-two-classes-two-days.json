@@ -5,7 +5,7 @@
     "reason": "Hand-authored from CONTRACTS §2.4, §7.1/§7.2 shapes: two slalom classes over two Phase dates; a best-of-two-runs race whose first run carries a phaseId with another class prefix and run token; a race with an organiser title; a race with an unknown format token and no programmeOrder; a classification Phase whose standing changed last; the Event dates differ from the Phase dates. The athlete on course in the running second run finishes and leaves the set, a standing of the second run changes, then an Attempt of a Phase not held is listed on course. Evidence for the race list, its labels and the Phase-choice default only; it says nothing about how the domain layer derives these values."
   },
   "domainLayerVersion": {
-    "contract": "0.2.0"
+    "contract": "0.5.0"
   },
   "asOfSeq": 0,
   "steps": [

@@ -7,8 +7,9 @@ import type { TimerHandle } from '../clock/clock'
  * 0 = Clear (no touch)
  * 2 = Touch (2 seconds)
  * 50 = Missed gate (50 seconds)
+ * null = Delete: the gate is cleared, not judged (CONTRACTS §7.3)
  */
-export type PenaltyValue = 0 | 2 | 50
+export type PenaltyValue = 0 | 2 | 50 | null
 
 export interface PendingEdit {
   /** Competitor bib number */
@@ -54,6 +55,7 @@ const MULTI_DIGIT_DELAY = 300
  * - 2 key = Touch (2 seconds)
  * - 5 key = Missed gate (50 seconds)
  * - 50 keys = Missed gate (50 seconds) - when typed quickly
+ * - Delete or Backspace = Clear the gate (null)
  * - Enter = Confirm
  * - Escape = Cancel
  * - ? or F1 = Show help
@@ -160,6 +162,24 @@ export function useKeyboardInput(
           }
         }, MULTI_DIGIT_DELAY)
 
+        return true
+      }
+
+      // Delete clears the gate: null, which is not 0
+      if (key === 'Delete' || key === 'Backspace') {
+        event.preventDefault()
+
+        // Cancel any pending "5"
+        if (pendingFiveRef.current) {
+          pendingFiveRef.current = false
+          if (fiveTimeoutRef.current) {
+            clock.clearTimeout(fiveTimeoutRef.current)
+            fiveTimeoutRef.current = null
+          }
+        }
+
+        setPendingValue(null)
+        onPenaltyInput?.(null)
         return true
       }
 

@@ -33,6 +33,8 @@ export interface SettingsProps {
   gateGroups?: GateGroup[]
   /** Callback to open gate group editor */
   onOpenGateGroupEditor?: () => void
+  /** Whether Delete clears a penalty, so the keyboard help lists it; default true. */
+  offerClearPenalty?: boolean
   /** Callback to close settings */
   onClose: () => void
 }
@@ -52,6 +54,7 @@ export function Settings({
   onTestConnection,
   gateGroups,
   onOpenGateGroupEditor,
+  offerClearPenalty = true,
   onClose,
 }: SettingsProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>('display')
@@ -293,6 +296,8 @@ export function Settings({
                 <Shortcut keys={['0']} description="Clear / 0 penalty" />
                 <Shortcut keys={['2']} description="2s touch penalty" />
                 <Shortcut keys={['5']} description="50s missed gate" />
+                {offerClearPenalty && <Shortcut keys={['Delete']} description="Remove penalty" />}
+                {offerClearPenalty && <Shortcut keys={['Backspace']} description="Remove penalty" />}
               </div>
 
               <div className="shortcuts-group">

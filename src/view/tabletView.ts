@@ -131,6 +131,8 @@ export interface WriteView {
   /** The target gate and the requested value; null where the source does not carry them. */
   gate: number | null
   value: number | null
+  /** The entry is a clear of the gate (`value: null` requested), not an entry without a value. */
+  clear?: true
   /** The status as the judge reads it. */
   text: string
   actions: WriteEntryAction[]

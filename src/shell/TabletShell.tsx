@@ -29,6 +29,8 @@ export interface TabletShellProps {
   onTestConnection: (url: string) => void
   gateGroups: ShellGateGroups
   openSettingsOnMount?: boolean
+  /** `offerClearPenalty` of the tablet's policy: Delete in the grid and in the keyboard help. */
+  offerClearPenalty?: boolean
 }
 
 /** What the flag dialog is open for: a new flag on a gate, or an existing one to close out. */
@@ -79,7 +81,7 @@ function CorrectionsList({
             <span className="corrections-target">
               Bib {w.bib}
               {w.gate !== null && ` · gate ${w.gate}`}
-              {w.value !== null && ` · ${w.value}`}
+              {w.clear ? ' · delete' : w.value !== null && ` · ${w.value}`}
             </span>
             <span className="corrections-text">{w.text}</span>
             {onAction &&
@@ -108,6 +110,7 @@ export function TabletShell({
   onTestConnection,
   gateGroups,
   openSettingsOnMount,
+  offerClearPenalty,
 }: TabletShellProps) {
   const { selectedRaceId } = view
   const verificationAvailable = view.verification.state === 'available'
@@ -292,6 +295,7 @@ export function TabletShell({
           onTestConnection={onTestConnection}
           gateGroups={gateGroups.custom}
           onOpenGateGroupEditor={() => setShowGateGroupEditor(true)}
+          offerClearPenalty={offerClearPenalty}
           onClose={() => setShowSettings(false)}
         />
       )}
@@ -326,6 +330,7 @@ export function TabletShell({
               allGateGroups={gateGroups.all}
               onGroupSelect={gateGroups.setActive}
               onPenaltySubmit={actions.submitPenalty}
+              offerClearPenalty={offerClearPenalty}
               {...(verificationAvailable
                 ? {
                     onToggleCheck: actions.toggleCheck,
