@@ -115,6 +115,48 @@ describe('toggle a gate', () => {
     expect(cell(hook.result.current.view, BIB1, 4).check).toBe('plain')
   })
 
+  it('lists a failed check PUT once, with the corrections wording, and leaves the cell as the server has it', async () => {
+    const { hook, server } = mount(STALE)
+    act(() => hook.result.current.actions.toggleCheck(BIB1, 3))
+    await server.calls[0].drop()
+    expect(hook.result.current.view.writes).toEqual([
+      expect.objectContaining({
+        status: 'refused',
+        bib: '1',
+        gate: 3,
+        text: 'check not saved: no answer from the server; it may not have been sent',
+        actions: ['dismiss'],
+      }),
+    ])
+    expect(cell(hook.result.current.view, BIB1, 3).check).toBe('plain')
+    act(() => hook.result.current.actions.toggleCheck(BIB1, 3))
+    await server.calls[1].reply(404, { error: { code: 'attempt-not-found', message: 'gone' } })
+    expect(hook.result.current.view.writes).toHaveLength(1)
+    expect(hook.result.current.view.writes[0].text).toBe('check not saved: the competitor is no longer in the race')
+    act(() => hook.result.current.actions.toggleCheck(BIB1, 3))
+    await server.calls[2].reply(200, checkOf(BIB1, 3, 0))
+    expect(hook.result.current.view.writes).toEqual([])
+    expect(cell(hook.result.current.view, BIB1, 3).check).toBe('verified')
+  })
+
+  it('lists a failed check DELETE and keeps the check the server holds; dismiss removes the entry', async () => {
+    const { hook, server } = mount(STALE)
+    act(() => hook.result.current.actions.toggleCheck(BIB2, 1))
+    await server.calls[0].reply(500, null)
+    expect(hook.result.current.view.writes).toEqual([
+      expect.objectContaining({
+        status: 'refused',
+        bib: '2',
+        gate: 1,
+        text: 'check removal not saved: unexpected answer from the server',
+        actions: ['dismiss'],
+      }),
+    ])
+    expect(cell(hook.result.current.view, BIB2, 1).check).toBe('verified')
+    act(() => hook.result.current.actions.writeAction(hook.result.current.view.writes[0].id, 'dismiss'))
+    expect(hook.result.current.view.writes).toEqual([])
+  })
+
   it('removes a verified check with DELETE and shows the removal only on the 204', async () => {
     const { hook, server } = mount(STALE)
     act(() => hook.result.current.actions.toggleCheck(BIB2, 1))

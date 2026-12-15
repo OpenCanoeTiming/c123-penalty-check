@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { WriteRequest } from '@opencanoetiming/c123-contract'
 import type { Clock } from '../clock/clock'
 import { productionClock } from '../clock/productionClock'
-import { putCheck, removeCheck } from '../commands/checks'
+import { checkFailure, putCheck, removeCheck } from '../commands/checks'
 import { failureText, raiseFlag, resolveFlag } from '../commands/flags'
 import type { StoreState } from '../store/store'
 import { checkAt, putWrite } from '../store/workflow'
@@ -21,6 +21,7 @@ import { writable } from '../write/writable'
 import { answerCheck, answerFlag, answerRemoval, NO_ANSWERS, settle, withAnswers, type Answers } from './answers'
 import { presentedRun } from './gateState'
 import type { ResultsSortOption } from '../types/ui'
+import { failedCheckEntryId, type FailedCheck } from './writes'
 import { selectTabletView } from './selectTabletView'
 import { DEFAULT_TABLET_POLICY, TICK_PERIOD_MS, type TabletPolicy } from './tabletPolicy'
 import type { TabletActions, TabletView, WriteEntryAction } from './tabletView'
@@ -89,6 +90,8 @@ export function useTabletView(
   const [now, setNow] = useState(() => clock.now())
   const [correctionList, setCorrectionList] = useState<Correction[]>([])
   const [judgeChoice, setJudgeChoice] = useState<string | null>(readRemembered)
+  /** Gate checks and removals the server did not take, by cell; the judge dismisses them. */
+  const [failedChecks, setFailedChecks] = useState<Record<string, FailedCheck>>({})
   /** The latest store state the source delivered. */
   const latest = useRef<StoreState | null>(null)
   /** The store as shown, the server's answers included. */
@@ -106,6 +109,21 @@ export function useTabletView(
     setAnswers((a) => settle(change(a), latest.current))
   }, [])
 
+  /** Tells the judge that a check or its removal was not taken, or forgets an earlier failure of the cell. */
+  const noteCheck = useCallback(
+    (attemptId: string, gate: number, kind: FailedCheck['kind'], failure: ReturnType<typeof checkFailure> | null) => {
+      const id = failedCheckEntryId(attemptId, gate)
+      setFailedChecks((held) => {
+        if (failure === null) {
+          if (!(id in held)) return held
+          return Object.fromEntries(Object.entries(held).filter(([k]) => k !== id))
+        }
+        return { ...held, [id]: { attemptId, gate, kind, reason: failure } }
+      })
+    },
+    []
+  )
+
   /**
    * Checks the target gate of an own write, or removes the gate's check when the write is a clear (#227
    * choice 2); shown on the server's answer. An open flag is left alone.
@@ -120,13 +138,16 @@ export function useTabletView(
         const held = state && attempt ? checkAt(state, attempt.attemptId, write.target.run, cell.gate) : undefined
         if (!held) return
         const removed = await removeCheck(api, write.target.phaseId, write.target.bib, cell.gate)
+        noteCheck(held.attemptId, cell.gate, 'removal', removed.ok ? null : checkFailure(removed.error))
         if (removed.ok) answer((a) => answerRemoval(a, held))
         return
       }
+      const attempt = shownRef.current ? attemptOf(shownRef.current, write.target.phaseId, write.target.bib) : undefined
       const result = await putCheck(api, write.target.phaseId, write.target.bib, cell.gate)
+      if (attempt) noteCheck(attempt.attemptId, cell.gate, 'check', result.ok ? null : checkFailure(result.error))
       if (result.ok) answer((a) => answerCheck(a, result.body))
     },
-    [api, answer]
+    [api, answer, noteCheck]
   )
 
   /** The Clock time each pending write was first received (push, answer or hydration); age counts from it. */
@@ -221,8 +242,14 @@ export function useTabletView(
   }, [shown, checkWritten])
 
   const view = useMemo(
-    () => selectTabletView(shown, { judgeChoice }, policy, sortBy, { own, corrections: correctionList, now, receivedAt }),
-    [shown, judgeChoice, policy, sortBy, own, correctionList, now, receivedAt]
+    () => selectTabletView(shown, { judgeChoice }, policy, sortBy, {
+        own,
+        corrections: correctionList,
+        now,
+        receivedAt,
+        failedChecks: Object.values(failedChecks),
+      }),
+    [shown, judgeChoice, policy, sortBy, own, correctionList, now, receivedAt, failedChecks]
   )
 
   const check = useCallback(
@@ -230,9 +257,10 @@ export function useTabletView(
       const attempt = shownRef.current?.attempts[rowKey]
       if (!api || !attempt) return
       const result = await putCheck(api, attempt.phaseId, attempt.bib, gate)
+      noteCheck(rowKey, gate, 'check', result.ok ? null : checkFailure(result.error))
       if (result.ok) answer((a) => answerCheck(a, result.body))
     },
-    [api, answer]
+    [api, answer, noteCheck]
   )
 
   const toggleCheck = useCallback(
@@ -244,6 +272,7 @@ export function useTabletView(
       const held = run === null ? undefined : checkAt(state, rowKey, run, gate)
       if (held?.status === 'verified') {
         void removeCheck(api, attempt.phaseId, attempt.bib, gate).then((result) => {
+          noteCheck(rowKey, gate, 'removal', result.ok ? null : checkFailure(result.error))
           if (result.ok) answer((a) => answerRemoval(a, held))
         })
         return
@@ -251,7 +280,7 @@ export function useTabletView(
       if (cellValue(state, rowKey, gate) === null && !policy.checkProgress.emptyGateCheckable) return
       void check(rowKey, gate)
     },
-    [api, answer, check, policy]
+    [api, answer, check, policy, noteCheck]
   )
 
   const verifySection = useCallback(
@@ -314,6 +343,11 @@ export function useTabletView(
         corrections?.withdraw(attemptId, gate)
         return
       }
+      if (entryId.startsWith('check:')) {
+        const [attemptId, gate] = JSON.parse(entryId.slice('check:'.length)) as [string, number]
+        noteCheck(attemptId, gate, 'check', null)
+        return
+      }
       const writeId = entryId.slice('write:'.length)
       const dismiss = () => {
         tracker?.forget(writeId)
@@ -329,7 +363,7 @@ export function useTabletView(
       void corrections.submit(attempt, cell.gate, cell.value) // a new correction, with a new key
       dismiss()
     },
-    [corrections, tracker]
+    [corrections, tracker, noteCheck]
   )
 
   const selectRace = useCallback((raceId: string) => {

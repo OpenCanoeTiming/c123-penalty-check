@@ -5,6 +5,7 @@ import type { FlagDialogSubmitInput } from '../components'
 import { useSettingsShortcut } from '../hooks/useSettingsShortcut'
 import type { Settings as SettingsValues } from '../hooks/useSettings'
 import type { GateGroup } from '../types/ui'
+import { APP_VERSION } from '../version'
 import type { FlagView, TabletActions, TabletView, WriteEntryAction, WriteView } from '../view/tabletView'
 
 /** The gate groups of this tablet: local to it, not race data. */
@@ -239,7 +240,7 @@ export function TabletShell({
         <div className="footer-content">
           {/* Left: Version and pending writes */}
           <span className="footer-version">
-            C123 Penalty Check v1.1.0 &bull; Open Canoe Timing
+            C123 Penalty Check v{APP_VERSION} &bull; Open Canoe Timing
             {view.writes.length > 0 && (
               <button
                 type="button"

@@ -11,7 +11,7 @@ import { listRaces } from './races'
 import { toGridRows } from './rows'
 import type { TabletPolicy } from './tabletPolicy'
 import type { CheckProgressView, GridCourse, RaceOption, TabletContent, TabletView } from './tabletView'
-import { writeEntries } from './writes'
+import { writeEntries, type FailedCheck } from './writes'
 
 /** What the judge has chosen on this tablet. */
 export type TabletSelection = {
@@ -26,6 +26,8 @@ export type TabletWrites = {
   now: number
   /** The Clock time this tablet first received each write, by writeId. */
   receivedAt: Readonly<Record<string, number>>
+  /** Gate checks and removals the server did not take. */
+  failedChecks?: readonly FailedCheck[]
 }
 
 const NO_WRITES: TabletWrites = { own: [], corrections: [], now: 0, receivedAt: {} }
@@ -102,7 +104,7 @@ export function selectTabletView(
     selectedRaceId,
     content: content(store, races.length, selectedRaceId, sortBy, writes.corrections),
     progress: progressOfSelected(races, selectedRaceId),
-    writes: writeEntries(store, writes.own, writes.corrections, writes.now, writes.receivedAt),
+    writes: writeEntries(store, writes.own, writes.corrections, writes.now, writes.receivedAt, writes.failedChecks),
     verification: { state: 'available' },
   }
 }
