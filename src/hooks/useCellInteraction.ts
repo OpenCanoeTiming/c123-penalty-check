@@ -14,7 +14,7 @@ const MULTI_TAP_DELAY = 300 // Max time between taps to count as multi-tap
 
 interface TapState {
   count: number
-  row: number
+  row: string
   col: number
   timer: TimerHandle | null
 }
@@ -22,19 +22,20 @@ interface TapState {
 /**
  * Hook that tracks multi-tap (click) count for cells.
  *
- * Returns a click handler that tracks rapid consecutive clicks on the same cell
+ * Returns a click handler that tracks rapid consecutive clicks on the same cell (the attempt's row key and the column, so a re-sort
+ * between two taps never makes two athletes one cell)
  * and calls onTapComplete with the final count after the delay.
  *
- * @param onTapComplete - Called with (count, row, col) after tap sequence completes
+ * @param onTapComplete - Called with (count, rowKey, col) after tap sequence completes
  */
 export function useMultiTap(
-  onTapComplete: (count: number, row: number, col: number) => void
+  onTapComplete: (count: number, row: string, col: number) => void
 ) {
   const clock = useClock()
-  const tapState = useRef<TapState>({ count: 0, row: -1, col: -1, timer: null })
+  const tapState = useRef<TapState>({ count: 0, row: '', col: -1, timer: null })
 
   const handleClick = useCallback(
-    (row: number, col: number) => {
+    (row: string, col: number) => {
       const state = tapState.current
 
       // If clicking same cell, increment count
@@ -58,7 +59,7 @@ export function useMultiTap(
       state.timer = clock.setTimeout(() => {
         onTapComplete(state.count, state.row, state.col)
         state.count = 0
-        state.row = -1
+        state.row = ''
         state.col = -1
         state.timer = null
       }, MULTI_TAP_DELAY)

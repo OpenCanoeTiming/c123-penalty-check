@@ -13,6 +13,7 @@
 
 import {
   useRef,
+  useLayoutEffect,
   useEffect,
   useCallback,
   useMemo,
@@ -252,6 +253,8 @@ const LONG_PRESS_DURATION = 500
 // so the text actually changes and gets re-announced (see handleVerifyKeyDown).
 // Built from a char code, not a literal, so the source has no invisible
 // characters in it.
+// Same window as the second digit of 50 in useKeyboardInput
+const FIVE_WINDOW = 300
 const ZERO_WIDTH_SPACE = String.fromCharCode(8203)
 
 export function ResultsGrid({
@@ -277,7 +280,7 @@ export function ResultsGrid({
   const [contextMenu, setContextMenu] = useState<{
     x: number
     y: number
-    row: number
+    rowKey: string
     col: number
   } | null>(null)
 
@@ -372,6 +375,43 @@ export function ResultsGrid({
     columnCount: visibleGateIndices.length,
   })
 
+  // Focus and the open menu belong to an attempt (the row key), not to a position: the rows are rebuilt
+  // and re-sorted on every store update. The hook keeps an index, so the index follows the focused
+  // attempt. When that attempt is gone nothing is focused: digits write to nobody until the judge
+  // selects a cell or presses an arrow key (which starts from where the row was). undefined = the judge has not
+  // moved yet: the initial focus is just the first cell.
+  const [focusKey, setFocusKey] = useState<string | null | undefined>(undefined)
+  const [seenPosition, setSeenPosition] = useState(position)
+  // Own-state adjustment during render, the pattern React allows in place of an effect
+  if (seenPosition !== position) {
+    setSeenPosition(position)
+    setFocusKey(sortedRows[position.row]?.key ?? null) // a click or an arrow key (re)focuses
+  } else if (focusKey) {
+    const at = sortedRows.findIndex((r) => r.key === focusKey)
+    if (at < 0) {
+      setFocusKey(null)
+      setAnnouncement('The focused row is no longer in the list - select a cell.')
+    } else if (at !== position.row) {
+      setPosition({ row: at, column: position.column })
+    }
+  }
+  // Timers (the second digit of 50) and handlers read the attempt, never an index of an older render
+  const focusKeyRef = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    focusKeyRef.current =
+      focusKey === undefined ? (sortedRows[position.row]?.key ?? null) : focusKey
+  }, [focusKey, sortedRows, position.row])
+  // The newest rows, for callbacks that run later from an older render (the multi-tap timer)
+  const rowsRef = useRef(sortedRows)
+  useLayoutEffect(() => {
+    rowsRef.current = sortedRows
+  }, [sortedRows])
+  // The attempt and gate a half-typed 5 was typed on: the 50 is written there, wherever the focus
+  // or the row has gone meanwhile, and to nobody when the attempt is gone.
+  const fiveTarget = useRef<{ rowKey: string | null; column: number; at: number } | null>(null)
+  const focusRow = focusKey === null ? -1 : position.row
+  const focusColumn = focusKey === null ? -1 : position.column
+
   // Announce a refused action; the invisible marker makes a repeat identical message change the text
   const announce = useCallback((message: string) => {
     setAnnouncement((prev) =>
@@ -382,8 +422,8 @@ export function ResultsGrid({
   // Submit penalty for a specific cell. A row the server would not take a write for gets none: the
   // reason is announced instead (CLIENT-OBLIGATIONS L187, L190).
   const submitPenalty = useCallback(
-    (rowIndex: number, colIndex: number, value: PenaltyValue) => {
-      const row = sortedRows[rowIndex]
+    (rowKey: string | undefined, colIndex: number, value: PenaltyValue) => {
+      const row = rowsRef.current.find((r) => r.key === rowKey)
       if (!row) return
       const reason = readOnlyReasonOf(row)
       if (reason !== null) {
@@ -396,13 +436,22 @@ export function ResultsGrid({
       }
       onPenaltySubmit(row.key, numberAt(visibleGateIndices[colIndex]), value)
     },
-    [sortedRows, visibleGateIndices, onPenaltySubmit, numberAt, announce, offerClearPenalty]
+    [visibleGateIndices, onPenaltySubmit, numberAt, announce, offerClearPenalty]
   )
 
   // Keyboard input for penalty values (0, 2, 5; Delete and Backspace clear the gate, #227)
   const { handleKeyDown: handleInputKeyDown } = useKeyboardInput({
+    onCancel: () => {
+      fiveTarget.current = null // Escape drops the half-typed 5 and the attempt it was bound to
+    },
     onPenaltyInput: (value: PenaltyValue) => {
-      submitPenalty(position.row, position.column, value)
+      const target = fiveTarget.current
+      fiveTarget.current = null
+      if (value === 50 && target) {
+        submitPenalty(target.rowKey ?? undefined, target.column, 50)
+        return
+      }
+      submitPenalty(focusKeyRef.current ?? undefined, position.column, value)
     },
   })
 
@@ -413,7 +462,7 @@ export function ResultsGrid({
       if (e.key !== ' ') return false
       e.preventDefault()
 
-      const row = sortedRows[position.row]
+      const row = sortedRows.find((r) => r.key === focusKeyRef.current)
       if (!row) return true
 
       const gateIndex = visibleGateIndices[position.column]
@@ -453,7 +502,7 @@ export function ResultsGrid({
     },
     [
       sortedRows,
-      position,
+      position.column,
       visibleGateIndices,
       customGroups,
       numberAt,
@@ -466,12 +515,19 @@ export function ResultsGrid({
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
       if (handleVerifyKeyDown(e)) return
+      if (e.key === '5' || e.key === 'Numpad5') {
+        // the first 5 binds the pending value; a second 5 inside the window completes that one
+        const now = clock.now()
+        if (!fiveTarget.current || now - fiveTarget.current.at > FIVE_WINDOW) {
+          fiveTarget.current = { rowKey: focusKeyRef.current, column: position.column, at: now }
+        }
+      }
       const inputHandled = handleInputKeyDown(e)
       if (!inputHandled) {
         handleNavKeyDown(e)
       }
     },
-    [handleVerifyKeyDown, handleInputKeyDown, handleNavKeyDown]
+    [handleVerifyKeyDown, handleInputKeyDown, handleNavKeyDown, clock, position.column]
   )
 
   // Scroll sync
@@ -542,7 +598,10 @@ export function ResultsGrid({
 
   // Multi-tap handler: 1=select, 2=0, 3=2, 4=50
   const handleMultiTap = useCallback(
-    (count: number, rowIndex: number, colIndex: number) => {
+    (count: number, rowKey: string, colIndex: number) => {
+      // The row may have moved or gone since the tap: nothing is selected or written for a row that is gone
+      const rowIndex = rowsRef.current.findIndex((r) => r.key === rowKey)
+      if (rowIndex < 0) return
       // Always select the cell first
       setPosition({ row: rowIndex, column: colIndex })
       contentRef.current?.focus()
@@ -550,13 +609,13 @@ export function ResultsGrid({
       // Apply penalty based on tap count
       switch (count) {
         case 2:
-          submitPenalty(rowIndex, colIndex, 0)
+          submitPenalty(rowKey, colIndex, 0)
           break
         case 3:
-          submitPenalty(rowIndex, colIndex, 2)
+          submitPenalty(rowKey, colIndex, 2)
           break
         case 4:
-          submitPenalty(rowIndex, colIndex, 50)
+          submitPenalty(rowKey, colIndex, 50)
           break
         // case 1: just select (no penalty change)
       }
@@ -575,9 +634,9 @@ export function ResultsGrid({
         longPressTriggered.current = false
         return
       }
-      handleCellTap(rowIndex, colIndex)
+      handleCellTap(sortedRows[rowIndex]?.key ?? '', colIndex)
     },
-    [handleCellTap]
+    [handleCellTap, sortedRows]
   )
 
   // Clear long press timer
@@ -590,9 +649,12 @@ export function ResultsGrid({
 
   // Long press / right-click opens context menu
   const openContextMenu = useCallback(
-    (rowIndex: number, colIndex: number, x: number, y: number) => {
+    (rowKey: string, colIndex: number, x: number, y: number) => {
+      // The row may have moved or gone since the press: it is found by key in the newest rows
+      const rowIndex = rowsRef.current.findIndex((r) => r.key === rowKey)
+      if (rowIndex < 0) return
       setPosition({ row: rowIndex, column: colIndex })
-      setContextMenu({ x, y, row: rowIndex, col: colIndex })
+      setContextMenu({ x, y, rowKey, col: colIndex })
       longPressTriggered.current = true
     },
     [setPosition]
@@ -604,11 +666,12 @@ export function ResultsGrid({
       if (e.button !== 0) return // Only left button
       clearLongPress()
       longPressTriggered.current = false
+      const rowKey = sortedRows[rowIndex]?.key ?? ''
       longPressTimer.current = clock.setTimeout(() => {
-        openContextMenu(rowIndex, colIndex, e.clientX, e.clientY)
+        openContextMenu(rowKey, colIndex, e.clientX, e.clientY)
       }, LONG_PRESS_DURATION)
     },
-    [clearLongPress, openContextMenu, clock]
+    [clearLongPress, openContextMenu, clock, sortedRows]
   )
 
   // Mouse up - clear long press timer
@@ -627,11 +690,12 @@ export function ResultsGrid({
       clearLongPress()
       longPressTriggered.current = false
       const touch = e.touches[0]
+      const rowKey = sortedRows[rowIndex]?.key ?? ''
       longPressTimer.current = clock.setTimeout(() => {
-        openContextMenu(rowIndex, colIndex, touch.clientX, touch.clientY)
+        openContextMenu(rowKey, colIndex, touch.clientX, touch.clientY)
       }, LONG_PRESS_DURATION)
     },
-    [clearLongPress, openContextMenu, clock]
+    [clearLongPress, openContextMenu, clock, sortedRows]
   )
 
   // Touch end - clear long press timer
@@ -643,16 +707,16 @@ export function ResultsGrid({
   const handleCellContextMenu = useCallback(
     (e: React.MouseEvent, rowIndex: number, colIndex: number) => {
       e.preventDefault()
-      openContextMenu(rowIndex, colIndex, e.clientX, e.clientY)
+      openContextMenu(sortedRows[rowIndex]?.key ?? '', colIndex, e.clientX, e.clientY)
     },
-    [openContextMenu]
+    [openContextMenu, sortedRows]
   )
 
   // Handle context menu selection
   const handleContextMenuSelect = useCallback(
     (value: PenaltyValue) => {
       if (contextMenu) {
-        submitPenalty(contextMenu.row, contextMenu.col, value)
+        submitPenalty(contextMenu.rowKey, contextMenu.col, value)
       }
     },
     [contextMenu, submitPenalty]
@@ -680,7 +744,7 @@ export function ResultsGrid({
   // Get current cell value for context menu
   const getContextMenuValue = (): PenaltyValue => {
     if (!contextMenu) return null
-    const row = sortedRows[contextMenu.row]
+    const row = sortedRows.find((r) => r.key === contextMenu.rowKey)
     if (!row) return null
     const gateIndex = visibleGateIndices[contextMenu.col]
     const value = row.gates[gateIndex]
@@ -691,7 +755,12 @@ export function ResultsGrid({
 
   // Row/gate under the context menu, if any - shared by the verify/flag
   // wiring below so each doesn't re-derive them from contextMenu.row/col.
-  const contextMenuRow = contextMenu ? (sortedRows[contextMenu.row] ?? null) : null
+  const contextMenuRow = contextMenu
+    ? (sortedRows.find((r) => r.key === contextMenu.rowKey) ?? null)
+    : null
+  // The attempt the menu was opened on is gone: the menu closes and nothing is written
+  const contextMenuGone = contextMenu !== null && contextMenuRow === null
+  if (contextMenuGone) setContextMenu(null)
   const contextMenuKey = contextMenuRow?.key ?? null
   const contextMenuGateIndex = contextMenu
     ? visibleGateIndices[contextMenu.col]
@@ -796,7 +865,7 @@ export function ResultsGrid({
               {visibleGateIndices.map((gateIndex, colIndex) => {
                 const gateNum = numberAt(gateIndex)
                 const isReverse = course.gates[gateIndex]?.upstream ?? false
-                const isFocused = colIndex === position.column
+                const isFocused = colIndex === focusColumn
                 const isBoundary = groupBoundaries.has(gateNum)
 
                 let className = ''
@@ -827,7 +896,7 @@ export function ResultsGrid({
         <table>
           <tbody>
             {sortedRows.map((row, rowIndex) => {
-              const isFocused = rowIndex === position.row
+              const isFocused = rowIndex === focusRow
               const isDisabled = row.disabled
               const reason = readOnlyReasonOf(row)
               const rowClasses = [
@@ -891,11 +960,11 @@ export function ResultsGrid({
                   {visibleGateIndices.map((gateIndex, colIndex) => {
                     const gateNum = numberAt(gateIndex)
                     const isFocused =
-                      rowIndex === position.row && colIndex === position.column
+                      rowIndex === focusRow && colIndex === focusColumn
                     const isColFocus =
-                      colIndex === position.column && rowIndex !== position.row
+                      colIndex === focusColumn && rowIndex !== focusRow
                     const isRowFocus =
-                      rowIndex === position.row && colIndex !== position.column
+                      rowIndex === focusRow && colIndex !== focusColumn
                     const isBoundary = groupBoundaries.has(gateNum)
                     const isSectionEnd = sectionEndGates.has(gateNum)
                     const isReverse = course.gates[gateIndex]?.upstream ?? false
@@ -938,7 +1007,7 @@ export function ResultsGrid({
       </div>
 
       {/* Context Menu */}
-      {contextMenu && (
+      {contextMenu && !contextMenuGone && (
         <PenaltyContextMenu
           x={contextMenu.x}
           y={contextMenu.y}
