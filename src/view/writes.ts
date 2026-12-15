@@ -6,6 +6,7 @@
  */
 import type { Attempt, WriteRequest } from '@opencanoetiming/c123-contract'
 import type { StoreState } from '../store/store'
+import type { PenaltyFailure } from '../commands/penalty'
 import type { Correction } from '../write/corrections'
 import { presentedRun } from './gateState'
 import { holdsText, pendingText, REFUSAL_LABELS, WRITE_TEXTS } from './labels'
@@ -77,6 +78,25 @@ function correctionEntry(state: StoreState, c: Correction): WriteView | null {
   return { ...base, status: 'refused', text: REFUSAL_LABELS[c.reason], actions: ['dismiss'] }
 }
 
+/** A gate check or its removal the server did not take; one per cell, the latest. */
+export type FailedCheck = { attemptId: string; gate: number; kind: 'check' | 'removal'; reason: PenaltyFailure }
+
+/** The entry id of a failed check, by its cell. */
+export const failedCheckEntryId = (attemptId: string, gate: number) => `check:${JSON.stringify([attemptId, gate])}`
+
+function failedCheckEntry(state: StoreState, f: FailedCheck): WriteView {
+  return {
+    id: failedCheckEntryId(f.attemptId, f.gate),
+    status: 'refused',
+    rowKey: Object.hasOwn(state.attempts, f.attemptId) ? f.attemptId : null,
+    bib: state.attempts[f.attemptId]?.bib ?? '',
+    gate: f.gate,
+    value: null,
+    text: `${f.kind === 'check' ? 'check' : 'check removal'} not saved: ${REFUSAL_LABELS[f.reason]}`,
+    actions: ['dismiss'],
+  }
+}
+
 /**
  * The corrections list: this tablet's own writes named in `own` that the store holds, then the
  * corrections that did not become a write. Only this tablet's own writes are listed. `receivedAt` is the
@@ -87,7 +107,8 @@ export function writeEntries(
   own: readonly string[],
   corrections: readonly Correction[],
   now: number,
-  receivedAt: Readonly<Record<string, number>> = {}
+  receivedAt: Readonly<Record<string, number>> = {},
+  failedChecks: readonly FailedCheck[] = []
 ): WriteView[] {
   const writes = own.flatMap((id) => {
     const write = state.writes[id]
@@ -98,7 +119,7 @@ export function writeEntries(
     const entry = correctionEntry(state, c)
     return entry ? [entry] : []
   })
-  return [...writes, ...held]
+  return [...writes, ...held, ...failedChecks.map((f) => failedCheckEntry(state, f))]
 }
 
 /** A cell's write state: a pending write of any tablet on the presented run, or a waiting correction. */
