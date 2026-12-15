@@ -146,3 +146,47 @@ describe('keyboard focus belongs to the attempt it is on', () => {
     expect(onPenaltySubmit).toHaveBeenLastCalledWith('a', 11, 2)
   })
 })
+
+describe('a half-typed 5 belongs to the attempt it was typed on', () => {
+  it('moving the focus inside the 300 ms window does not redirect it', () => {
+    const { onPenaltySubmit } = setup([A, B, C])
+    fireEvent.click(cellOf('2'))
+    act(() => clock.advance(500))
+    press('5')
+    act(() => clock.advance(100))
+    press('ArrowDown')
+    act(() => clock.advance(400))
+    expect(onPenaltySubmit.mock.calls).toEqual([['b', 11, 50]])
+  })
+
+  it('the attempt removed, then an arrow key inside the window: written to nobody', () => {
+    const { onPenaltySubmit, update } = setup([A, B, C])
+    fireEvent.click(cellOf('2'))
+    act(() => clock.advance(500))
+    press('5')
+    update([A, C])
+    press('ArrowDown')
+    act(() => clock.advance(500))
+    expect(onPenaltySubmit).not.toHaveBeenCalled()
+  })
+})
+
+describe('multi-tap counts and focuses by attempt', () => {
+  it('a tap on another athlete after a re-sort starts a new count', () => {
+    const { onPenaltySubmit, update } = setup([A, B, C])
+    fireEvent.click(cellOf('2'))
+    update([B, C, A])
+    fireEvent.click(cellOf('3')) // now at the index bib 2 had
+    act(() => clock.advance(500))
+    expect(onPenaltySubmit).not.toHaveBeenCalled()
+  })
+
+  it('a single tap followed by a re-sort inside the window focuses the tapped athlete', () => {
+    const { onPenaltySubmit, update } = setup([A, B, C])
+    fireEvent.click(cellOf('2'))
+    update([B, C, A])
+    act(() => clock.advance(500))
+    press('2')
+    expect(onPenaltySubmit.mock.calls).toEqual([['b', 11, 2]])
+  })
+})
