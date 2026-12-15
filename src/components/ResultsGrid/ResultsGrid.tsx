@@ -253,6 +253,8 @@ const LONG_PRESS_DURATION = 500
 // so the text actually changes and gets re-announced (see handleVerifyKeyDown).
 // Built from a char code, not a literal, so the source has no invisible
 // characters in it.
+// Same window as the second digit of 50 in useKeyboardInput
+const FIVE_WINDOW = 300
 const ZERO_WIDTH_SPACE = String.fromCharCode(8203)
 
 export function ResultsGrid({
@@ -399,6 +401,14 @@ export function ResultsGrid({
     focusKeyRef.current =
       focusKey === undefined ? (sortedRows[position.row]?.key ?? null) : focusKey
   }, [focusKey, sortedRows, position.row])
+  // The newest rows, for callbacks that run later from an older render (the multi-tap timer)
+  const rowsRef = useRef(sortedRows)
+  useLayoutEffect(() => {
+    rowsRef.current = sortedRows
+  }, [sortedRows])
+  // The attempt and gate a half-typed 5 was typed on: the 50 is written there, wherever the focus
+  // or the row has gone meanwhile, and to nobody when the attempt is gone.
+  const fiveTarget = useRef<{ rowKey: string | null; column: number; at: number } | null>(null)
   const focusRow = focusKey === null ? -1 : position.row
   const focusColumn = focusKey === null ? -1 : position.column
 
@@ -413,7 +423,7 @@ export function ResultsGrid({
   // reason is announced instead (CLIENT-OBLIGATIONS L187, L190).
   const submitPenalty = useCallback(
     (rowKey: string | undefined, colIndex: number, value: PenaltyValue) => {
-      const row = sortedRows.find((r) => r.key === rowKey)
+      const row = rowsRef.current.find((r) => r.key === rowKey)
       if (!row) return
       const reason = readOnlyReasonOf(row)
       if (reason !== null) {
@@ -426,12 +436,18 @@ export function ResultsGrid({
       }
       onPenaltySubmit(row.key, numberAt(visibleGateIndices[colIndex]), value)
     },
-    [sortedRows, visibleGateIndices, onPenaltySubmit, numberAt, announce, offerClearPenalty]
+    [visibleGateIndices, onPenaltySubmit, numberAt, announce, offerClearPenalty]
   )
 
   // Keyboard input for penalty values (0, 2, 5; Delete and Backspace clear the gate, #227)
   const { handleKeyDown: handleInputKeyDown } = useKeyboardInput({
     onPenaltyInput: (value: PenaltyValue) => {
+      const target = fiveTarget.current
+      fiveTarget.current = null
+      if (value === 50 && target) {
+        submitPenalty(target.rowKey ?? undefined, target.column, 50)
+        return
+      }
       submitPenalty(focusKeyRef.current ?? undefined, position.column, value)
     },
   })
@@ -496,12 +512,19 @@ export function ResultsGrid({
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
       if (handleVerifyKeyDown(e)) return
+      if (e.key === '5' || e.key === 'Numpad5') {
+        // the first 5 binds the pending value; a second 5 inside the window completes that one
+        const now = clock.now()
+        if (!fiveTarget.current || now - fiveTarget.current.at > FIVE_WINDOW) {
+          fiveTarget.current = { rowKey: focusKeyRef.current, column: position.column, at: now }
+        }
+      }
       const inputHandled = handleInputKeyDown(e)
       if (!inputHandled) {
         handleNavKeyDown(e)
       }
     },
-    [handleVerifyKeyDown, handleInputKeyDown, handleNavKeyDown]
+    [handleVerifyKeyDown, handleInputKeyDown, handleNavKeyDown, clock, position.column]
   )
 
   // Scroll sync
@@ -572,7 +595,10 @@ export function ResultsGrid({
 
   // Multi-tap handler: 1=select, 2=0, 3=2, 4=50
   const handleMultiTap = useCallback(
-    (count: number, rowIndex: number, colIndex: number) => {
+    (count: number, rowKey: string, colIndex: number) => {
+      // The row may have moved or gone since the tap: nothing is selected or written for a row that is gone
+      const rowIndex = rowsRef.current.findIndex((r) => r.key === rowKey)
+      if (rowIndex < 0) return
       // Always select the cell first
       setPosition({ row: rowIndex, column: colIndex })
       contentRef.current?.focus()
@@ -580,18 +606,18 @@ export function ResultsGrid({
       // Apply penalty based on tap count
       switch (count) {
         case 2:
-          submitPenalty(sortedRows[rowIndex]?.key, colIndex, 0)
+          submitPenalty(rowKey, colIndex, 0)
           break
         case 3:
-          submitPenalty(sortedRows[rowIndex]?.key, colIndex, 2)
+          submitPenalty(rowKey, colIndex, 2)
           break
         case 4:
-          submitPenalty(sortedRows[rowIndex]?.key, colIndex, 50)
+          submitPenalty(rowKey, colIndex, 50)
           break
         // case 1: just select (no penalty change)
       }
     },
-    [setPosition, submitPenalty, sortedRows]
+    [setPosition, submitPenalty]
   )
 
   // Use multi-tap hook
@@ -605,9 +631,9 @@ export function ResultsGrid({
         longPressTriggered.current = false
         return
       }
-      handleCellTap(rowIndex, colIndex)
+      handleCellTap(sortedRows[rowIndex]?.key ?? '', colIndex)
     },
-    [handleCellTap]
+    [handleCellTap, sortedRows]
   )
 
   // Clear long press timer
