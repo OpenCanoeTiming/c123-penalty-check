@@ -374,22 +374,33 @@ export function ResultsGrid({
   })
 
   // Focus and the open menu belong to an attempt (the row key), not to a position: the rows are rebuilt
-  // and re-sorted on every store update. The hook keeps an index, so after each render the index is
-  // moved to where the focused attempt now is. A row that is gone leaves the index on its neighbour.
-  const focusKey = useRef<string | null>(null)
-  const lastPosition = useRef(position)
-  useLayoutEffect(() => {
-    const positionMoved = lastPosition.current !== position
-    lastPosition.current = position
-    if (!positionMoved && focusKey.current !== null) {
-      const at = sortedRows.findIndex((r) => r.key === focusKey.current)
-      if (at >= 0) {
-        if (at !== position.row) setPosition({ row: at, column: position.column })
-        return
-      }
+  // and re-sorted on every store update. The hook keeps an index, so the index follows the focused
+  // attempt. When that attempt is gone nothing is focused: digits write to nobody until the judge
+  // selects a cell or presses an arrow key (which starts from where the row was). undefined = the judge has not
+  // moved yet: the initial focus is just the first cell.
+  const [focusKey, setFocusKey] = useState<string | null | undefined>(undefined)
+  const [seenPosition, setSeenPosition] = useState(position)
+  // Own-state adjustment during render, the pattern React allows in place of an effect
+  if (seenPosition !== position) {
+    setSeenPosition(position)
+    setFocusKey(sortedRows[position.row]?.key ?? null) // a click or an arrow key (re)focuses
+  } else if (focusKey) {
+    const at = sortedRows.findIndex((r) => r.key === focusKey)
+    if (at < 0) {
+      setFocusKey(null)
+      setAnnouncement('The focused row is no longer in the list - select a cell.')
+    } else if (at !== position.row) {
+      setPosition({ row: at, column: position.column })
     }
-    focusKey.current = sortedRows[position.row]?.key ?? null
-  }, [sortedRows, position, setPosition])
+  }
+  // Timers (the second digit of 50) and handlers read the attempt, never an index of an older render
+  const focusKeyRef = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    focusKeyRef.current =
+      focusKey === undefined ? (sortedRows[position.row]?.key ?? null) : focusKey
+  }, [focusKey, sortedRows, position.row])
+  const focusRow = focusKey === null ? -1 : position.row
+  const focusColumn = focusKey === null ? -1 : position.column
 
   // Announce a refused action; the invisible marker makes a repeat identical message change the text
   const announce = useCallback((message: string) => {
@@ -421,7 +432,7 @@ export function ResultsGrid({
   // Keyboard input for penalty values (0, 2, 5; Delete and Backspace clear the gate, #227)
   const { handleKeyDown: handleInputKeyDown } = useKeyboardInput({
     onPenaltyInput: (value: PenaltyValue) => {
-      submitPenalty(sortedRows[position.row]?.key, position.column, value)
+      submitPenalty(focusKeyRef.current ?? undefined, position.column, value)
     },
   })
 
@@ -432,7 +443,7 @@ export function ResultsGrid({
       if (e.key !== ' ') return false
       e.preventDefault()
 
-      const row = sortedRows[position.row]
+      const row = sortedRows.find((r) => r.key === focusKeyRef.current)
       if (!row) return true
 
       const gateIndex = visibleGateIndices[position.column]
@@ -472,7 +483,7 @@ export function ResultsGrid({
     },
     [
       sortedRows,
-      position,
+      position.column,
       visibleGateIndices,
       customGroups,
       numberAt,
@@ -820,7 +831,7 @@ export function ResultsGrid({
               {visibleGateIndices.map((gateIndex, colIndex) => {
                 const gateNum = numberAt(gateIndex)
                 const isReverse = course.gates[gateIndex]?.upstream ?? false
-                const isFocused = colIndex === position.column
+                const isFocused = colIndex === focusColumn
                 const isBoundary = groupBoundaries.has(gateNum)
 
                 let className = ''
@@ -851,7 +862,7 @@ export function ResultsGrid({
         <table>
           <tbody>
             {sortedRows.map((row, rowIndex) => {
-              const isFocused = rowIndex === position.row
+              const isFocused = rowIndex === focusRow
               const isDisabled = row.disabled
               const reason = readOnlyReasonOf(row)
               const rowClasses = [
@@ -915,11 +926,11 @@ export function ResultsGrid({
                   {visibleGateIndices.map((gateIndex, colIndex) => {
                     const gateNum = numberAt(gateIndex)
                     const isFocused =
-                      rowIndex === position.row && colIndex === position.column
+                      rowIndex === focusRow && colIndex === focusColumn
                     const isColFocus =
-                      colIndex === position.column && rowIndex !== position.row
+                      colIndex === focusColumn && rowIndex !== focusRow
                     const isRowFocus =
-                      rowIndex === position.row && colIndex !== position.column
+                      rowIndex === focusRow && colIndex !== focusColumn
                     const isBoundary = groupBoundaries.has(gateNum)
                     const isSectionEnd = sectionEndGates.has(gateNum)
                     const isReverse = course.gates[gateIndex]?.upstream ?? false
