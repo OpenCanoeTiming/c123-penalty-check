@@ -13,6 +13,7 @@
 
 import {
   useRef,
+  useLayoutEffect,
   useEffect,
   useCallback,
   useMemo,
@@ -277,7 +278,7 @@ export function ResultsGrid({
   const [contextMenu, setContextMenu] = useState<{
     x: number
     y: number
-    row: number
+    rowKey: string
     col: number
   } | null>(null)
 
@@ -372,6 +373,24 @@ export function ResultsGrid({
     columnCount: visibleGateIndices.length,
   })
 
+  // Focus and the open menu belong to an attempt (the row key), not to a position: the rows are rebuilt
+  // and re-sorted on every store update. The hook keeps an index, so after each render the index is
+  // moved to where the focused attempt now is. A row that is gone leaves the index on its neighbour.
+  const focusKey = useRef<string | null>(null)
+  const lastPosition = useRef(position)
+  useLayoutEffect(() => {
+    const positionMoved = lastPosition.current !== position
+    lastPosition.current = position
+    if (!positionMoved && focusKey.current !== null) {
+      const at = sortedRows.findIndex((r) => r.key === focusKey.current)
+      if (at >= 0) {
+        if (at !== position.row) setPosition({ row: at, column: position.column })
+        return
+      }
+    }
+    focusKey.current = sortedRows[position.row]?.key ?? null
+  }, [sortedRows, position, setPosition])
+
   // Announce a refused action; the invisible marker makes a repeat identical message change the text
   const announce = useCallback((message: string) => {
     setAnnouncement((prev) =>
@@ -382,8 +401,8 @@ export function ResultsGrid({
   // Submit penalty for a specific cell. A row the server would not take a write for gets none: the
   // reason is announced instead (CLIENT-OBLIGATIONS L187, L190).
   const submitPenalty = useCallback(
-    (rowIndex: number, colIndex: number, value: PenaltyValue) => {
-      const row = sortedRows[rowIndex]
+    (rowKey: string | undefined, colIndex: number, value: PenaltyValue) => {
+      const row = sortedRows.find((r) => r.key === rowKey)
       if (!row) return
       const reason = readOnlyReasonOf(row)
       if (reason !== null) {
@@ -402,7 +421,7 @@ export function ResultsGrid({
   // Keyboard input for penalty values (0, 2, 5; Delete and Backspace clear the gate, #227)
   const { handleKeyDown: handleInputKeyDown } = useKeyboardInput({
     onPenaltyInput: (value: PenaltyValue) => {
-      submitPenalty(position.row, position.column, value)
+      submitPenalty(sortedRows[position.row]?.key, position.column, value)
     },
   })
 
@@ -550,18 +569,18 @@ export function ResultsGrid({
       // Apply penalty based on tap count
       switch (count) {
         case 2:
-          submitPenalty(rowIndex, colIndex, 0)
+          submitPenalty(sortedRows[rowIndex]?.key, colIndex, 0)
           break
         case 3:
-          submitPenalty(rowIndex, colIndex, 2)
+          submitPenalty(sortedRows[rowIndex]?.key, colIndex, 2)
           break
         case 4:
-          submitPenalty(rowIndex, colIndex, 50)
+          submitPenalty(sortedRows[rowIndex]?.key, colIndex, 50)
           break
         // case 1: just select (no penalty change)
       }
     },
-    [setPosition, submitPenalty]
+    [setPosition, submitPenalty, sortedRows]
   )
 
   // Use multi-tap hook
@@ -592,10 +611,10 @@ export function ResultsGrid({
   const openContextMenu = useCallback(
     (rowIndex: number, colIndex: number, x: number, y: number) => {
       setPosition({ row: rowIndex, column: colIndex })
-      setContextMenu({ x, y, row: rowIndex, col: colIndex })
+      setContextMenu({ x, y, rowKey: sortedRows[rowIndex]?.key ?? '', col: colIndex })
       longPressTriggered.current = true
     },
-    [setPosition]
+    [setPosition, sortedRows]
   )
 
   // Mouse down - start long press timer
@@ -652,7 +671,7 @@ export function ResultsGrid({
   const handleContextMenuSelect = useCallback(
     (value: PenaltyValue) => {
       if (contextMenu) {
-        submitPenalty(contextMenu.row, contextMenu.col, value)
+        submitPenalty(contextMenu.rowKey, contextMenu.col, value)
       }
     },
     [contextMenu, submitPenalty]
@@ -680,7 +699,7 @@ export function ResultsGrid({
   // Get current cell value for context menu
   const getContextMenuValue = (): PenaltyValue => {
     if (!contextMenu) return null
-    const row = sortedRows[contextMenu.row]
+    const row = sortedRows.find((r) => r.key === contextMenu.rowKey)
     if (!row) return null
     const gateIndex = visibleGateIndices[contextMenu.col]
     const value = row.gates[gateIndex]
@@ -691,7 +710,12 @@ export function ResultsGrid({
 
   // Row/gate under the context menu, if any - shared by the verify/flag
   // wiring below so each doesn't re-derive them from contextMenu.row/col.
-  const contextMenuRow = contextMenu ? (sortedRows[contextMenu.row] ?? null) : null
+  const contextMenuRow = contextMenu
+    ? (sortedRows.find((r) => r.key === contextMenu.rowKey) ?? null)
+    : null
+  // The attempt the menu was opened on is gone: the menu closes and nothing is written
+  const contextMenuGone = contextMenu !== null && contextMenuRow === null
+  if (contextMenuGone) setContextMenu(null)
   const contextMenuKey = contextMenuRow?.key ?? null
   const contextMenuGateIndex = contextMenu
     ? visibleGateIndices[contextMenu.col]
@@ -938,7 +962,7 @@ export function ResultsGrid({
       </div>
 
       {/* Context Menu */}
-      {contextMenu && (
+      {contextMenu && !contextMenuGone && (
         <PenaltyContextMenu
           x={contextMenu.x}
           y={contextMenu.y}
