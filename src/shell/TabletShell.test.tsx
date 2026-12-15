@@ -7,6 +7,7 @@ import { render, screen, fireEvent, within } from '@testing-library/react'
 import { TabletShell, type TabletShellProps } from './TabletShell'
 import type { NoGridReason, TabletActions, TabletView, WriteView } from '../view/tabletView'
 import type { Settings } from '../hooks/useSettings'
+import { APP_VERSION } from '../version'
 
 // jsdom doesn't implement scrollBy; the grid calls it when focus moves.
 HTMLElement.prototype.scrollBy = HTMLElement.prototype.scrollBy || vi.fn()
@@ -134,6 +135,11 @@ describe('TabletShell grid', () => {
 })
 
 describe('TabletShell footer', () => {
+  it('shows the application version the build knows', () => {
+    const { container } = renderShell(view())
+    expect(container.querySelector('.footer-version')).toHaveTextContent(`C123 Penalty Check v${APP_VERSION} `)
+  })
+
   it('shows why verification is unavailable as text', () => {
     renderShell(view({ verification: { state: 'unavailable', reason: 'Load an XML file into the server first.' } }))
     expect(screen.getByText('Verification unavailable')).toBeInTheDocument()
