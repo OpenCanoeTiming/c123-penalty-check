@@ -95,16 +95,54 @@ describe('keyboard focus belongs to the attempt it is on', () => {
     expect(onPenaltySubmit).toHaveBeenCalledWith('c', 11, 2)
   })
 
-  it('the focused row removed: focus moves to a neighbour and the digit is not written to a stranger', () => {
+  it('the focused row removed: no cell is focused, digits write to nobody, the judge is told', () => {
     const { onPenaltySubmit, update } = setup([A, B, C])
     fireEvent.click(cellOf('2'))
     act(() => clock.advance(500))
     update([A, C])
-    expect(onPenaltySubmit).not.toHaveBeenCalled()
-    // focus is on a row that exists, and it is the one the judge sees marked
-    const focused = screen.getAllByRole('gridcell').filter((c) => /Focused/.test(c.className))
-    expect(focused).toHaveLength(1)
+    expect(screen.getAllByRole('gridcell').filter((c) => /Focused/.test(c.className))).toHaveLength(0)
+    expect(screen.getByRole('status')).toHaveTextContent(/no longer/i)
     press('2')
-    expect(onPenaltySubmit.mock.calls.every(([key]) => key === 'a' || key === 'c')).toBe(true)
+    press('0')
+    expect(onPenaltySubmit).not.toHaveBeenCalled()
+  })
+
+  it('a half-typed 5 is dropped when the focused row is removed: 50 goes to nobody', () => {
+    const { onPenaltySubmit, update } = setup([A, B, C])
+    fireEvent.click(cellOf('2'))
+    act(() => clock.advance(500))
+    press('5')
+    update([A, C])
+    press('0')
+    act(() => clock.advance(500))
+    expect(onPenaltySubmit).not.toHaveBeenCalled()
+  })
+
+  it('a half-typed 5 follows its athlete through a re-sort', () => {
+    const { onPenaltySubmit, update } = setup([A, B, C])
+    fireEvent.click(cellOf('2'))
+    act(() => clock.advance(500))
+    press('5')
+    update([C, A, B])
+    press('0')
+    expect(onPenaltySubmit).toHaveBeenCalledTimes(1)
+    expect(onPenaltySubmit).toHaveBeenCalledWith('b', 11, 50)
+  })
+
+  it('after the removal an arrow key or a click focuses a row again and a digit writes to it', () => {
+    const { onPenaltySubmit, update } = setup([A, B, C])
+    fireEvent.click(cellOf('2'))
+    act(() => clock.advance(500))
+    update([A, C])
+    press('ArrowRight')
+    press('2')
+    expect(onPenaltySubmit).toHaveBeenLastCalledWith('c', 12, 2)
+    update([A])
+    press('2')
+    expect(onPenaltySubmit).toHaveBeenCalledTimes(1) // C removed in turn: nothing focused again
+    fireEvent.click(cellOf('1'))
+    act(() => clock.advance(500))
+    press('2')
+    expect(onPenaltySubmit).toHaveBeenLastCalledWith('a', 11, 2)
   })
 })
