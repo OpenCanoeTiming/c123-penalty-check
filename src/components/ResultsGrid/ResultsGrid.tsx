@@ -441,6 +441,9 @@ export function ResultsGrid({
 
   // Keyboard input for penalty values (0, 2, 5; Delete and Backspace clear the gate, #227)
   const { handleKeyDown: handleInputKeyDown } = useKeyboardInput({
+    onCancel: () => {
+      fiveTarget.current = null // Escape drops the half-typed 5 and the attempt it was bound to
+    },
     onPenaltyInput: (value: PenaltyValue) => {
       const target = fiveTarget.current
       fiveTarget.current = null
@@ -646,12 +649,15 @@ export function ResultsGrid({
 
   // Long press / right-click opens context menu
   const openContextMenu = useCallback(
-    (rowIndex: number, colIndex: number, x: number, y: number) => {
+    (rowKey: string, colIndex: number, x: number, y: number) => {
+      // The row may have moved or gone since the press: it is found by key in the newest rows
+      const rowIndex = rowsRef.current.findIndex((r) => r.key === rowKey)
+      if (rowIndex < 0) return
       setPosition({ row: rowIndex, column: colIndex })
-      setContextMenu({ x, y, rowKey: sortedRows[rowIndex]?.key ?? '', col: colIndex })
+      setContextMenu({ x, y, rowKey, col: colIndex })
       longPressTriggered.current = true
     },
-    [setPosition, sortedRows]
+    [setPosition]
   )
 
   // Mouse down - start long press timer
@@ -660,11 +666,12 @@ export function ResultsGrid({
       if (e.button !== 0) return // Only left button
       clearLongPress()
       longPressTriggered.current = false
+      const rowKey = sortedRows[rowIndex]?.key ?? ''
       longPressTimer.current = clock.setTimeout(() => {
-        openContextMenu(rowIndex, colIndex, e.clientX, e.clientY)
+        openContextMenu(rowKey, colIndex, e.clientX, e.clientY)
       }, LONG_PRESS_DURATION)
     },
-    [clearLongPress, openContextMenu, clock]
+    [clearLongPress, openContextMenu, clock, sortedRows]
   )
 
   // Mouse up - clear long press timer
@@ -683,11 +690,12 @@ export function ResultsGrid({
       clearLongPress()
       longPressTriggered.current = false
       const touch = e.touches[0]
+      const rowKey = sortedRows[rowIndex]?.key ?? ''
       longPressTimer.current = clock.setTimeout(() => {
-        openContextMenu(rowIndex, colIndex, touch.clientX, touch.clientY)
+        openContextMenu(rowKey, colIndex, touch.clientX, touch.clientY)
       }, LONG_PRESS_DURATION)
     },
-    [clearLongPress, openContextMenu, clock]
+    [clearLongPress, openContextMenu, clock, sortedRows]
   )
 
   // Touch end - clear long press timer
@@ -699,9 +707,9 @@ export function ResultsGrid({
   const handleCellContextMenu = useCallback(
     (e: React.MouseEvent, rowIndex: number, colIndex: number) => {
       e.preventDefault()
-      openContextMenu(rowIndex, colIndex, e.clientX, e.clientY)
+      openContextMenu(sortedRows[rowIndex]?.key ?? '', colIndex, e.clientX, e.clientY)
     },
-    [openContextMenu]
+    [openContextMenu, sortedRows]
   )
 
   // Handle context menu selection
