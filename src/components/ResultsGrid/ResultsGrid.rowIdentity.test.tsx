@@ -190,3 +190,56 @@ describe('multi-tap counts and focuses by attempt', () => {
     expect(onPenaltySubmit.mock.calls).toEqual([['b', 11, 2]])
   })
 })
+
+describe('a long press focuses the attempt that was pressed', () => {
+  const touchOf = (bib: string) => ({ touches: [{ clientX: 10, clientY: 10 }], targetTouches: [] as unknown[], bib })
+
+  it('a re-sort inside the 500 ms window: the focus and a later digit stay on the pressed athlete', () => {
+    const { onPenaltySubmit, update } = setup([A, B, C])
+    fireEvent.mouseDown(cellOf('2'), { button: 0 })
+    act(() => clock.advance(200))
+    update([B, C, A])
+    act(() => clock.advance(400))
+    press('Escape') // closes the menu
+    press('2')
+    expect(onPenaltySubmit.mock.calls).toEqual([['b', 11, 2]])
+  })
+
+  it('the same on a touch', () => {
+    const { onPenaltySubmit, update } = setup([A, B, C])
+    fireEvent.touchStart(cellOf('2'), touchOf('2'))
+    act(() => clock.advance(200))
+    update([B, C, A])
+    act(() => clock.advance(400))
+    press('Escape')
+    press('2')
+    expect(onPenaltySubmit.mock.calls).toEqual([['b', 11, 2]])
+  })
+
+  it('the pressed row gone inside the window: no menu and the focus stays where it was', () => {
+    const { onPenaltySubmit, update } = setup([A, B, C])
+    fireEvent.click(cellOf('1'))
+    act(() => clock.advance(500))
+    fireEvent.mouseDown(cellOf('2'), { button: 0 })
+    act(() => clock.advance(200))
+    update([A, C])
+    act(() => clock.advance(400))
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    press('2')
+    expect(onPenaltySubmit.mock.calls).toEqual([['a', 11, 2]])
+  })
+})
+
+describe('Escape drops the half-typed 5 and its target', () => {
+  it('a 5 typed after an Escape and an arrow key belongs to the row focused then', () => {
+    const { onPenaltySubmit } = setup([A, B, C])
+    fireEvent.click(cellOf('2'))
+    act(() => clock.advance(500))
+    press('5')
+    press('Escape')
+    press('ArrowDown')
+    press('5')
+    press('0')
+    expect(onPenaltySubmit.mock.calls).toEqual([['c', 11, 50]])
+  })
+})
