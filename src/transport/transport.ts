@@ -65,17 +65,40 @@ class HandshakeFailed extends Error {
   }
 }
 
+/** A §7.1 body the tablet can read at all: an object with a finite numeric `asOfSeq`. */
+function checkBody<T>(path: string, body: unknown): T {
+  const asOfSeq = (body as { asOfSeq?: unknown } | null)?.asOfSeq
+  if (typeof body !== 'object' || body === null || typeof asOfSeq !== 'number' || !Number.isFinite(asOfSeq))
+    throw new Error(`GET ${path}: not a usable body`)
+  return body as T
+}
+
+/** One frame: JSON, an object, `type` a string, `seq` a non-negative integer; otherwise the reason it is not. */
+function parseFrame(data: string): { msg: WsMessage } | { reason: string; type?: unknown; seq?: unknown } {
+  let value: unknown
+  try {
+    value = JSON.parse(data)
+  } catch {
+    return { reason: 'not JSON' }
+  }
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return { reason: 'not an object' }
+  const { type, seq } = value as { type?: unknown; seq?: unknown }
+  if (typeof type !== 'string') return { reason: 'no string type', seq }
+  if (typeof seq !== 'number' || !Number.isInteger(seq) || seq < 0) return { reason: 'no valid seq', type, seq }
+  return { msg: value as WsMessage }
+}
+
 /** Step 3 of §1.6: every §7.1 body the tablet needs; `null` when no event is configured yet. */
 async function readSnapshot(api: Api): Promise<Hydration | null> {
   const get = async <T>(path: string): Promise<T> => {
     const r = await api.request<T>('GET', path)
     if (!r.ok) throw new HandshakeFailed(path, r.error)
-    return r.body
+    return checkBody<T>(path, r.body)
   }
   // A Phase removed during the handshake is skipped (§7.1: 404 phase-not-found).
   const getPhase = async <T>(path: string): Promise<T | null> => {
     const r = await api.request<T>('GET', path)
-    if (r.ok) return r.body
+    if (r.ok) return checkBody<T>(path, r.body)
     if (r.error.code === 'phase-not-found') return null
     throw new HandshakeFailed(path, r.error)
   }
@@ -85,7 +108,7 @@ async function readSnapshot(api: Api): Promise<Hydration | null> {
     if (current.error.code === 'event-not-found') return null
     throw new HandshakeFailed('/api/events/current', current.error)
   }
-  const event = current.body
+  const event = checkBody<EventCurrentResponse>('/api/events/current', current.body)
   const cls = (id: string, kind: string) => `/api/classes/${encodeURIComponent(id)}/${kind}`
 
   const [phases, entries, standings, onCourse] = await Promise.all([
@@ -186,29 +209,37 @@ export function startTransport(o: TransportOptions): Transport {
         readSnapshot(api).then(
           (hydration) => {
             if (!current() || !buffer) return
-            const pending = [...buffer.values()].sort((a, b) => a.seq - b.seq)
-            buffer = null
-            hydrated = true
-            if (hydration === null) {
-              // no event configured yet (§7.1): wait for event.changed
-              held = null
-              lastSeq = -Infinity
-              o.onState(null)
+            try {
+              const pending = [...buffer.values()].sort((a, b) => a.seq - b.seq)
+              if (hydration === null) {
+                // no event configured yet (§7.1): wait for event.changed
+                buffer = null
+                hydrated = true
+                held = null
+                lastSeq = -Infinity
+                o.onState(null)
+                setStatus('live')
+                if (pending.some((m) => m.type === 'event.changed')) rehydrate()
+                return
+              }
+              let state = hydrate(hydration)
+              let seq = state.asOfSeq
+              for (const msg of pending) {
+                if (msg.seq <= seq) continue // §1.6 step 4
+                state = applyMessage(state, msg)
+                seq = msg.seq
+              }
+              buffer = null
+              hydrated = true
+              lastSeq = seq
+              held = state
+              o.onState(state)
               setStatus('live')
-              if (pending.some((m) => m.type === 'event.changed')) rehydrate()
-              return
+              if (state.hydrationRequested) rehydrate() // event.changed to another event (§7.2)
+            } catch (e) {
+              console.warn(`c123 hydration unusable: ${e instanceof Error ? e.message : 'error'}`)
+              failed()
             }
-            let state = hydrate(hydration)
-            lastSeq = state.asOfSeq
-            for (const msg of pending) {
-              if (msg.seq <= lastSeq) continue // §1.6 step 4
-              state = applyMessage(state, msg)
-              lastSeq = msg.seq
-            }
-            held = state
-            o.onState(state)
-            setStatus('live')
-            if (state.hydrationRequested) rehydrate() // event.changed to another event (§7.2)
           },
           () => {
             if (current()) failed()
@@ -218,7 +249,13 @@ export function startTransport(o: TransportOptions): Transport {
       message(data) {
         if (!current()) return
         armLiveness()
-        const msg = JSON.parse(data) as WsMessage
+        const frame = parseFrame(data)
+        if (!('msg' in frame)) {
+          console.warn(`c123 frame rejected: ${frame.reason}, type ${String(frame.type)}, seq ${String(frame.seq)}`)
+          failed()
+          return
+        }
+        const msg = frame.msg
         if (msg.type === 'diagnostics.updated') return // admin audience only (§7.2)
         if (buffer) {
           buffer.set(msg.seq, msg)
@@ -229,7 +266,14 @@ export function startTransport(o: TransportOptions): Transport {
           return
         }
         if (msg.seq <= lastSeq) return
-        const next = applyMessage(held, msg)
+        let next: StoreState
+        try {
+          next = applyMessage(held, msg)
+        } catch {
+          console.warn(`c123 frame rejected: apply threw, type ${msg.type}, seq ${msg.seq}`)
+          failed()
+          return
+        }
         lastSeq = msg.seq
         if (next === held) return // outside the store's scope, e.g. the sources.updated heartbeat
         held = next
