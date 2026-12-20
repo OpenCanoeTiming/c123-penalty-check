@@ -32,9 +32,30 @@ export type Api = {
   request<T>(method: string, path: string, options?: RequestOptions): Promise<ApiResult<T>>
 }
 
+/** The `code` values of the contract package's `error.schema.json` (held equal by a test). */
+export const ERROR_CODES: readonly ErrorCode[] = [
+  'event-not-found',
+  'class-not-found',
+  'course-not-found',
+  'phase-not-found',
+  'attempt-not-found',
+  'write-not-found',
+  'flag-not-found',
+  'image-not-found',
+  'write-not-possible',
+  'validation-failed',
+  'vendor-payload-rejected',
+  'unauthorized',
+  'forbidden',
+  'rate-limited',
+  'source-unavailable',
+  'payload-too-large',
+  'internal-error',
+]
+
 function toError(status: number, body: unknown): ApiError {
   const error = (body as { error?: { code?: unknown; details?: unknown } } | null)?.error
-  const code = typeof error?.code === 'string' ? (error.code as ErrorCode) : null
+  const code = ERROR_CODES.includes(error?.code as ErrorCode) ? (error!.code as ErrorCode) : null
   if (code === 'validation-failed')
     return { status, code, details: error!.details as { field: string; issue: string }[] }
   if (code === 'write-not-possible')

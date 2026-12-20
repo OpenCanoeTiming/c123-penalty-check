@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import errorSchema from '@opencanoetiming/c123-contract/schemas/error.schema.json'
 import { createFakeClock } from '../clock/fakeClock'
-import { REQUEST_TIMEOUT_MS, createApi, type ApiError, type FetchInit, type FetchLike } from './api'
+import { ERROR_CODES, REQUEST_TIMEOUT_MS, createApi, type ApiError, type FetchInit, type FetchLike } from './api'
 
 // Synthetic: every body below is written from CONTRACTS §1.4 (the error envelope and its codes) and
 // §7.3 (a write's Idempotency-Key), no recording.
@@ -124,5 +125,28 @@ describe('api: the one place that reads a response (§1.4)', () => {
     for (let i = 0; i < 5; i++) await Promise.resolve()
     expect(settled).toEqual({ ok: false, error: { status: 0, code: null } })
     expect(calls[0].init?.signal?.aborted).toBe(true)
+  })
+})
+
+describe('api: error codes (§1.4)', () => {
+  const schemaCodes = (errorSchema as { properties: { error: { properties: { code: { enum: string[] } } } } }).properties
+    .error.properties.code.enum
+
+  it('holds the client list equal to the contract package schema enum', () => {
+    expect([...ERROR_CODES].sort()).toEqual([...schemaCodes].sort())
+  })
+
+  it.each(schemaCodes.filter((c) => c !== 'validation-failed' && c !== 'write-not-possible'))(
+    'returns %s as itself',
+    async (code) => {
+      expect((await failure(respond(400, { error: { code, message: 'x' } }))).code).toBe(code)
+    }
+  )
+
+  it('reads a code outside the list as no code', async () => {
+    expect(await failure(respond(400, { error: { code: 'no-such-code', message: 'x' } }))).toEqual({
+      status: 400,
+      code: null,
+    })
   })
 })
