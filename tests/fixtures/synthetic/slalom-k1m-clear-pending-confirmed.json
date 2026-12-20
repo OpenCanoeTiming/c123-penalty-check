@@ -5,7 +5,7 @@
     "reason": "Hand-authored from CONTRACTS §2.9, §4 rule 4 and §7.3 (value null) on the slalom-k1m-one-run hydration, with a check on gate 2 of bib 2 added: a judge clears the 2 on gate 2 of bib 2, a finished run off course; the server pushes the optimistic null on gates and the pending WriteRequest in one unit; the echo carries the gate blank and confirms it with confirmedValue.value null. Evidence for the tablet store only."
   },
   "domainLayerVersion": {
-    "contract": "0.5.0"
+    "contract": "0.6.0"
   },
   "asOfSeq": 0,
   "steps": [

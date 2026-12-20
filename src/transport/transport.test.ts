@@ -462,6 +462,120 @@ describe('transport: liveness (§7.2, two missed 10 s heartbeats)', () => {
   })
 })
 
+describe('transport: the boundary (§1.6 Reconnection)', () => {
+  const live = async () => {
+    const t = setup()
+    t.socket().on.open()
+    await settle()
+    expect(t.status()).toBe('live')
+    return t
+  }
+  const reconnects = async (t: Awaited<ReturnType<typeof live>>) => {
+    const before = t.sockets.length
+    const count = t.states.length
+    expect(t.status()).toBe('stale')
+    expect(t.states).toHaveLength(count) // what was delivered stays
+    expect(t.sockets[before - 1].closed).toBe(true)
+    t.clock.advance(RECONNECT_DELAY_MS)
+    expect(t.sockets).toHaveLength(before + 1)
+    t.socket().on.open()
+    await settle()
+    expect(t.status()).toBe('live')
+  }
+
+  it.each([
+    ['not json', 'not json'],
+    ['a JSON array', '[1]'],
+    ['no type', JSON.stringify({ seq: 20 })],
+    ['a non-string type', JSON.stringify({ type: 5, seq: 20 })],
+    ['a negative seq', JSON.stringify({ type: 'class.updated', seq: -1 })],
+    ['a fractional seq', JSON.stringify({ type: 'class.updated', seq: 1.5 })],
+  ])('a frame that is %s after hydration: stale, then the handshake repeats', async (_, frame) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const t = await live()
+    expect(() => t.socket().on.message(frame)).not.toThrow()
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(String(warn.mock.calls[0].join(' '))).not.toContain('not json')
+    await reconnects(t)
+    warn.mockRestore()
+  })
+
+  it('a frame without seq during buffering restarts the handshake', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const t = setup()
+    t.socket().on.open()
+    t.send({ type: 'attempt.updated' })
+    await settle()
+    expect(t.states).toHaveLength(0)
+    expect(t.sockets[0].closed).toBe(true)
+    t.clock.advance(RECONNECT_DELAY_MS)
+    t.socket().on.open()
+    await settle()
+    expect(t.status()).toBe('live')
+    warn.mockRestore()
+  })
+
+  it('a frame without seq after hydration is not applied', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const t = await live()
+    const before = t.held()
+    t.send({ type: 'class.updated', classId: 'K1M', fields: { name: 'x' } })
+    expect(t.held()).toBe(before)
+    await reconnects(t)
+    warn.mockRestore()
+  })
+
+  it('a valid frame whose apply throws ends the connection like a dead one', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const t = await live()
+    expect(() => t.send({ type: 'flag.updated', seq: 30 })).not.toThrow()
+    expect(warn).toHaveBeenCalledTimes(1)
+    await reconnects(t)
+    warn.mockRestore()
+  })
+
+  it('a hydration body that is unusable repeats the handshake instead of staying connecting', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const routes = eventRoutes()
+    routes['/api/events/current'] = { status: 200, body: {} }
+    const t = setup(routes)
+    t.socket().on.open()
+    await settle()
+    expect(t.status()).toBe('unreachable')
+    expect(t.sockets[0].closed).toBe(true)
+    routes['/api/events/current'] = eventRoutes()['/api/events/current']
+    t.clock.advance(RECONNECT_DELAY_MS)
+    t.socket().on.open()
+    await settle()
+    expect(t.status()).toBe('live')
+    warn.mockRestore()
+  })
+
+  it('a body without a numeric asOfSeq fails the handshake', async () => {
+    const routes = eventRoutes()
+    routes['/api/oncourse'] = { status: 200, body: { attempts: [], featuredByUpstream: null, asOf: null } }
+    const t = setup(routes)
+    t.socket().on.open()
+    await settle()
+    expect(t.status()).toBe('unreachable')
+    expect(t.states).toHaveLength(0)
+  })
+
+  it('a frame of a type the store does not know changes nothing and does not reconnect', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const t = await live()
+    const before = t.held()
+    const sockets = t.sockets.length
+    t.send({ type: 'x.updated', seq: 40 })
+    expect(t.held()).toBe(before)
+    expect(t.status()).toBe('live')
+    expect(t.sockets).toHaveLength(sockets)
+    expect(t.sockets[sockets - 1].closed).toBe(false)
+    expect(warn).not.toHaveBeenCalled()
+    warn.mockRestore()
+  })
+})
+
 describe('browserSocket', () => {
   it('adapts the browser WebSocket to the handlers', () => {
     const instances: FakeWebSocket[] = []
