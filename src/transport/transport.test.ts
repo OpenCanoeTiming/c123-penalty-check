@@ -484,7 +484,7 @@ describe('transport: the boundary (§1.6 Reconnection)', () => {
   }
 
   it.each([
-    ['not json', 'not json'],
+    ['not json', 'zq-payload-marker'],
     ['a JSON array', '[1]'],
     ['no type', JSON.stringify({ seq: 20 })],
     ['a non-string type', JSON.stringify({ type: 5, seq: 20 })],
@@ -495,7 +495,7 @@ describe('transport: the boundary (§1.6 Reconnection)', () => {
     const t = await live()
     expect(() => t.socket().on.message(frame)).not.toThrow()
     expect(warn).toHaveBeenCalledTimes(1)
-    expect(String(warn.mock.calls[0].join(' '))).not.toContain('not json')
+    expect(String(warn.mock.calls[0].join(' '))).not.toContain('zq-payload-marker')
     await reconnects(t)
     warn.mockRestore()
   })
@@ -544,6 +544,22 @@ describe('transport: the boundary (§1.6 Reconnection)', () => {
     expect(t.status()).toBe('unreachable')
     expect(t.sockets[0].closed).toBe(true)
     routes['/api/events/current'] = eventRoutes()['/api/events/current']
+    t.clock.advance(RECONNECT_DELAY_MS)
+    t.socket().on.open()
+    await settle()
+    expect(t.status()).toBe('live')
+    warn.mockRestore()
+  })
+
+  it('a buffered frame whose replay throws at hydration repeats the handshake', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const t = setup()
+    t.socket().on.open()
+    t.send({ type: 'flag.updated', seq: 30 })
+    await settle()
+    expect(t.status()).toBe('unreachable')
+    expect(t.states).toHaveLength(0)
+    expect(t.sockets[0].closed).toBe(true)
     t.clock.advance(RECONNECT_DELAY_MS)
     t.socket().on.open()
     await settle()
