@@ -70,4 +70,13 @@ describe('useServerDiscovery', () => {
     })
     expect(result.current.status).toBe('not-found')
   })
+
+  it('resolves to not-found when discovery rejects', async () => {
+    vi.mocked(discoverC123Server).mockRejectedValue(new Error('storage disabled'))
+
+    const { result } = renderHook(() => useServerDiscovery({ serverUrl: DEFAULT_SERVER_URL }), STRICT)
+
+    await waitFor(() => expect(result.current.status).toBe('not-found'))
+    expect(result.current.httpBaseUrl).toBeNull()
+  })
 })
