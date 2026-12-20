@@ -8,6 +8,8 @@ import {
   C123_PORT,
   STORAGE_KEY,
   probeServer,
+  isServerAlive,
+  discoverC123Server,
 } from './discovery-client'
 import { wsToHttpUrl, getApiBaseUrl, setApiBaseUrl } from './serverConfig'
 
@@ -252,5 +254,72 @@ describe('probeServer on the Clock', () => {
     clock.advance(1)
     expect(signal!.aborted).toBe(true)
     expect(await result).toBeNull()
+  })
+})
+
+/** A fetch whose headers answer 200 and whose body never ends, until the request is aborted. */
+function stalledBodyResponse(init: RequestInit): Response {
+  const signal = init.signal as AbortSignal
+  return {
+    ok: true,
+    json: () =>
+      new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted')))),
+  } as unknown as Response
+}
+
+const serverBody = { ok: true, json: async () => ({ service: 'c123-server' }) } as unknown as Response
+
+describe('discovery always ends', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    localStorage.clear()
+  })
+
+  it('isServerAlive is false after the probe timeout when the body stalls', async () => {
+    const clock = createFakeClock(0)
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => stalledBodyResponse(init)))
+
+    const alive = isServerAlive(clock, 'http://192.168.1.5:27123', 3000)
+    await Promise.resolve()
+    clock.advance(3000)
+    expect(await alive).toBe(false)
+  })
+
+  it('reaches the scan when the cached server stalls its body', async () => {
+    const clock = createFakeClock(0)
+    localStorage.setItem(STORAGE_KEY, 'http://192.168.1.5:27123')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init: RequestInit) => {
+        if (url.startsWith('http://192.168.1.5:')) return stalledBodyResponse(init)
+        if (url.startsWith('http://10.9.9.1:')) return serverBody
+        throw new Error('no route')
+      })
+    )
+
+    const found = discoverC123Server(clock, { ignoreUrlParam: true, subnets: ['10.9.9'] })
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled())
+    await Promise.resolve()
+    clock.advance(3000)
+    expect(await found).toBe('http://10.9.9.1:27123')
+  })
+
+  it('falls through to the scan when reading the cache throws', async () => {
+    const clock = createFakeClock(0)
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('storage disabled')
+    })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url.startsWith('http://10.9.9.1:')) return serverBody
+        throw new Error('no route')
+      })
+    )
+
+    expect(await discoverC123Server(clock, { ignoreUrlParam: true, subnets: ['10.9.9'] })).toBe(
+      'http://10.9.9.1:27123'
+    )
   })
 })
