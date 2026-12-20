@@ -55,6 +55,37 @@ export interface DiscoveryOptions {
   subnets?: string[]
 }
 
+/**
+ * A fetch whose response is read by `read`, all within `timeout` ms: the Clock's `setTimeout` aborts the
+ * request, headers and body alike. The timer is cleared once `read` settles.
+ */
+async function fetchWithin<T>(
+  url: string,
+  timeout: number,
+  clock: Clock,
+  read: (response: Response) => Promise<T>
+): Promise<T> {
+  const controller = new AbortController()
+  const handle = clock.setTimeout(() => controller.abort(), timeout)
+  try {
+    const response = await fetch(url, {
+      signal: controller.signal,
+      // Prevent CORS preflight for faster probing
+      mode: 'cors',
+      credentials: 'omit',
+    })
+    return await read(response)
+  } finally {
+    clock.clearTimeout(handle)
+  }
+}
+
+async function isC123Response(response: Response): Promise<boolean> {
+  if (!response.ok) return false
+  const data: DiscoverResponse = await response.json()
+  return data.service === 'c123-server'
+}
+
 // =============================================================================
 // Main Discovery Function
 // =============================================================================
@@ -93,7 +124,7 @@ export async function discoverC123Server(
   // 2. Check cached server (with longer timeout)
   // If cache fails, fall through to subnet scan (autodiscover)
   if (!options.noCache) {
-    const cached = localStorage.getItem(STORAGE_KEY)
+    const cached = getFromCache()
     if (cached) {
       if (await isServerAlive(clock, cached, probeTimeout)) {
         return cached
@@ -141,51 +172,6 @@ export function getHostingServerIP(): string {
 
   // Fallback: common local network gateway
   return '192.168.1.1'
-}
-
-/**
- * Get local IP address using WebRTC.
- *
- * More reliable way to get the client's actual local IP,
- * but requires WebRTC support and may not work in all browsers.
- */
-export async function getLocalIPViaWebRTC(clock: Clock): Promise<string | null> {
-  return new Promise((resolve) => {
-    // Timeout after 2 seconds
-    const timeoutId = clock.setTimeout(() => resolve(null), 2000)
-
-    try {
-      const pc = new RTCPeerConnection({ iceServers: [] })
-      pc.createDataChannel('')
-
-      pc.onicecandidate = (event) => {
-        if (!event.candidate) return
-
-        const candidate = event.candidate.candidate
-        const ipMatch = candidate.match(/(\d+\.\d+\.\d+\.\d+)/)
-
-        if (ipMatch) {
-          const ip = ipMatch[1]
-          // Filter out non-local IPs
-          if (isPrivateIP(ip)) {
-            clock.clearTimeout(timeoutId)
-            pc.close()
-            resolve(ip)
-          }
-        }
-      }
-
-      pc.createOffer()
-        .then((offer) => pc.setLocalDescription(offer))
-        .catch(() => {
-          clock.clearTimeout(timeoutId)
-          resolve(null)
-        })
-    } catch {
-      clock.clearTimeout(timeoutId)
-      resolve(null)
-    }
-  })
 }
 
 /**
@@ -267,27 +253,10 @@ export async function probeServer(
   timeout: number = DISCOVERY_TIMEOUT
 ): Promise<string | null> {
   const url = `http://${ip}:${port}`
-  const controller = new AbortController()
-  const timeoutId = clock.setTimeout(() => controller.abort(), timeout)
-
   try {
-    const response = await fetch(`${url}/api/discover`, {
-      signal: controller.signal,
-      // Prevent CORS preflight for faster probing
-      mode: 'cors',
-      credentials: 'omit',
-    })
-
-    if (response.ok) {
-      const data: DiscoverResponse = await response.json()
-      if (data.service === 'c123-server') {
-        return url
-      }
-    }
+    if (await fetchWithin(`${url}/api/discover`, timeout, clock, isC123Response)) return url
   } catch {
     // Timeout or network error - server not found at this IP
-  } finally {
-    clock.clearTimeout(timeoutId)
   }
 
   return null
@@ -306,23 +275,7 @@ export async function isServerAlive(
   timeout: number = DISCOVERY_TIMEOUT
 ): Promise<boolean> {
   try {
-    const controller = new AbortController()
-    const timeoutId = clock.setTimeout(() => controller.abort(), timeout)
-
-    const response = await fetch(`${url}/api/discover`, {
-      signal: controller.signal,
-      mode: 'cors',
-      credentials: 'omit',
-    })
-
-    clock.clearTimeout(timeoutId)
-
-    if (response.ok) {
-      const data: DiscoverResponse = await response.json()
-      return data.service === 'c123-server'
-    }
-
-    return false
+    return await fetchWithin(`${url}/api/discover`, timeout, clock, isC123Response)
   } catch {
     return false
   }
@@ -333,36 +286,6 @@ export async function isServerAlive(
  * Alias for isServerAlive for clarity in fallback logic.
  */
 export const isC123Server = isServerAlive
-
-/**
- * Get server information.
- */
-export async function getServerInfo(
-  clock: Clock,
-  url: string,
-  timeout: number = DISCOVERY_TIMEOUT * 5
-): Promise<DiscoverResponse | null> {
-  try {
-    const controller = new AbortController()
-    const timeoutId = clock.setTimeout(() => controller.abort(), timeout)
-
-    const response = await fetch(`${url}/api/discover`, {
-      signal: controller.signal,
-      mode: 'cors',
-      credentials: 'omit',
-    })
-
-    clock.clearTimeout(timeoutId)
-
-    if (response.ok) {
-      return await response.json()
-    }
-
-    return null
-  } catch {
-    return null
-  }
-}
 
 // =============================================================================
 // URL Utilities
@@ -474,26 +397,3 @@ export function clearCache(): void {
 function isIPAddress(str: string): boolean {
   return /^\d+\.\d+\.\d+\.\d+$/.test(str)
 }
-
-/**
- * Check if an IP is a private/local network address.
- */
-function isPrivateIP(ip: string): boolean {
-  const parts = ip.split('.').map(Number)
-  if (parts.length !== 4) return false
-
-  // 10.0.0.0/8
-  if (parts[0] === 10) return true
-
-  // 172.16.0.0/12
-  if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true
-
-  // 192.168.0.0/16
-  if (parts[0] === 192 && parts[1] === 168) return true
-
-  // 127.0.0.0/8 (localhost)
-  if (parts[0] === 127) return true
-
-  return false
-}
-

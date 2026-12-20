@@ -57,7 +57,7 @@ export function useServerDiscovery({ serverUrl }: UseServerDiscoveryOptions): Di
 
     let cancelled = false
 
-    discoveryRef.current ??= discoverWithTimeout(clock)
+    discoveryRef.current ??= discoverWithTimeout(clock).catch(() => null)
 
     discoveryRef.current.then((result) => {
       if (cancelled) return
