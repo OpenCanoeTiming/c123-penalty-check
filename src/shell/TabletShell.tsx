@@ -233,6 +233,7 @@ export function TabletShell({
           selectedRaceId={selectedRaceId}
           onSelectRace={actions.selectRace}
           isConnected={view.connection === 'connected'}
+          staleSince={view.staleSince}
           onOpenSettings={() => setShowSettings(true)}
           onlyRunning={onlyRunning}
           onToggleOnlyRunning={() => setOnlyRunning((v) => !v)}

@@ -150,6 +150,8 @@ export interface GateGroupScope {
 /** Everything the tablet shell renders. */
 export interface TabletView {
   connection: ConnectionView
+  /** While the data stands during an outage: when its last message arrived, on the Clock; otherwise null. */
+  staleSince: number | null
   races: RaceOption[]
   selectedRaceId: string | null
   gateGroupScope: GateGroupScope

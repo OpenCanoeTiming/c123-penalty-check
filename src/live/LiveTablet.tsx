@@ -68,6 +68,7 @@ function ServerTablet({
   // The HTTP base is derived from the address as before; the WebSocket URL from the HTTP base (§7.2).
   const serverUrl = wsToHttpUrl(shell.settings.serverUrl)
   const [status, setStatus] = useState<TransportStatus>('connecting')
+  const [lastFrameAt, setLastFrameAt] = useState<number | null>(null)
   const [noEvent, setNoEvent] = useState(false)
   const transport = useRef<Transport | null>(null)
 
@@ -82,7 +83,8 @@ function ServerTablet({
           setNoEvent(state === null)
           if (state !== null) onState(state)
         },
-        onStatus(next) {
+        onStatus(next, at) {
+          setLastFrameAt(at)
           setStatus(next)
           if (next === 'live') onLive?.()
         },
@@ -107,7 +109,7 @@ function ServerTablet({
   return (
     <TabletProvider
       source={source}
-      link={{ status, noEvent }}
+      link={{ status, noEvent, lastFrameAt }}
       api={api}
       clock={clock}
       onTestConnection={testConnection}

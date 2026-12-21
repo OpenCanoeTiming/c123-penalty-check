@@ -13,7 +13,7 @@ import type { TabletView } from './tabletView'
 import { useTabletView, type StoreSource } from './useTabletView'
 
 /** What the transport reports; absent for a source that is not the server, such as a fixture. */
-export type TabletLink = { status: TransportStatus; noEvent: boolean }
+export type TabletLink = { status: TransportStatus; noEvent: boolean; lastFrameAt?: number | null }
 
 export interface TabletProviderProps {
   source: StoreSource
@@ -38,10 +38,12 @@ export interface TabletProviderProps {
 function linked(view: TabletView, link: TabletLink | undefined): TabletView {
   if (!link) return view
   const connection = link.status === 'live' ? 'connected' : link.status === 'connecting' ? 'connecting' : 'disconnected'
+  const staleSince = link.status === 'stale' ? (link.lastFrameAt ?? null) : null
   if (link.noEvent) {
     return {
       ...view,
       connection,
+      staleSince,
       races: [],
       selectedRaceId: null,
       gateGroupScope: { eventId: null, courseId: null, sectorEnds: null },
@@ -50,8 +52,8 @@ function linked(view: TabletView, link: TabletLink | undefined): TabletView {
     }
   }
   // A server never reached holds nothing to keep shown: the legacy "not connected" screen.
-  if (link.status === 'unreachable') return { ...view, connection, content: { kind: 'none', reason: 'disconnected' } }
-  return link.status === 'live' ? view : { ...view, connection }
+  if (link.status === 'unreachable') return { ...view, connection, staleSince, content: { kind: 'none', reason: 'disconnected' } }
+  return link.status === 'live' ? view : { ...view, connection, staleSince }
 }
 
 export function TabletProvider({ source, link, api, policy, clock, storage, ...shell }: TabletProviderProps) {

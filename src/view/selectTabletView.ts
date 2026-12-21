@@ -103,7 +103,7 @@ export function selectTabletView(
 ): TabletView {
   const empty = { progress: NO_PROGRESS, writes: [], verification: { state: 'pending' } as const }
   if (store === null) {
-    return { connection: 'connecting', races: [], selectedRaceId: null, gateGroupScope: { eventId: null, courseId: null, sectorEnds: null }, content: { kind: 'none', reason: 'connecting' }, ...empty }
+    return { connection: 'connecting', staleSince: null, races: [], selectedRaceId: null, gateGroupScope: { eventId: null, courseId: null, sectorEnds: null }, content: { kind: 'none', reason: 'connecting' }, ...empty }
   }
   const races = listRaces(store, policy).map((r) => ({ ...r, progress: raceProgress(store, r.id, policy) }))
   const selectedRaceId = choosePhase(
@@ -113,6 +113,7 @@ export function selectTabletView(
   )
   return {
     connection: 'connected',
+    staleSince: null,
     races,
     selectedRaceId,
     gateGroupScope: {
