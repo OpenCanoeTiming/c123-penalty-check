@@ -26,6 +26,8 @@ export interface GateGroupsConfig {
   groups: GateGroup[]
   /** ID of the currently active group (null = all gates) */
   activeGroupId: string | null
+  /** The course's sector groups were offered once; a removed one does not come back by itself */
+  sectorGroupsCreated?: boolean
 }
 
 /**
@@ -37,26 +39,23 @@ export const DEFAULT_GATE_GROUPS_CONFIG: GateGroupsConfig = {
 }
 
 // =============================================================================
-// Segment-based Groups
+// Sector Groups
 // =============================================================================
 
 /**
- * Segment definition from RaceConfig
- * Segments are sections of the course used for split times
+ * A sector of the course: the gates after the previous sector end up to its own end
  */
 export interface CourseSegment {
-  /** Segment number (1-based) */
+  /** Sector number (1-based) */
   number: number
-  /** Name of the segment */
-  name: string
-  /** First gate in segment (1-based, inclusive) */
+  /** First gate in the sector (1-based, inclusive) */
   startGate: number
-  /** Last gate in segment (1-based, inclusive) */
+  /** Last gate in the sector (1-based, inclusive) */
   endGate: number
 }
 
 /**
- * Default colors for segment groups (distinct from GROUP_COLORS for custom groups)
+ * Default colors for sector groups (distinct from GROUP_COLORS for custom groups)
  */
 export const SEGMENT_COLORS = [
   '#0ea5e9', // Sky blue
@@ -70,80 +69,67 @@ export const SEGMENT_COLORS = [
 ] as const
 
 /**
- * Create gate groups from course segments
+ * The sectors of a course from its sector ends (`Course.sectorEndsAfterGate`, a sector ends after the
+ * gate named): each runs from the gate after the previous end up to and including its own end, and the
+ * gates after the last end are the last sector. Nothing without ends.
+ *
+ * @example
+ * createSegmentsFromSplits([6, 12], 18)
+ * // [{ number: 1, startGate: 1, endGate: 6 }, { number: 2, startGate: 7, endGate: 12 }, { number: 3, startGate: 13, endGate: 18 }]
  */
-export function createGroupsFromSegments(segments: CourseSegment[]): GateGroup[] {
+export function createSegmentsFromSplits(ends: number[], totalGates: number): CourseSegment[] {
+  if (ends.length === 0 || totalGates === 0) {
+    return []
+  }
+
+  const segments: CourseSegment[] = []
+  let startGate = 1
+
+  for (const endGate of [...ends].sort((a, b) => a - b)) {
+    // An end beyond the course or not past the previous one starts nothing
+    if (endGate > totalGates || endGate < startGate) {
+      continue
+    }
+    segments.push({ number: segments.length + 1, startGate, endGate })
+    startGate = endGate + 1
+  }
+
+  if (startGate <= totalGates) {
+    segments.push({ number: segments.length + 1, startGate, endGate: totalGates })
+  }
+
+  return segments
+}
+
+/**
+ * Create gate groups from course sectors, each named by its number and gate range
+ */
+export function createGroupsFromSegments(clock: Clock, segments: CourseSegment[]): GateGroup[] {
   return segments.map((segment, index) => ({
-    id: `segment-${segment.number}`,
-    name: segment.name || `Segment ${segment.number}`,
-    gates: createGateRange(segment.startGate, segment.endGate),
+    ...createGateGroup(
+      clock,
+      `Sector ${segment.number} (${segment.startGate}\u2013${segment.endGate})`,
+      createGateRange(segment.startGate, segment.endGate)
+    ),
     color: SEGMENT_COLORS[index % SEGMENT_COLORS.length],
   }))
 }
 
 /**
- * Create course segments from split gate numbers
- *
- * Splits are gate numbers where timing checkpoints occur.
- * Each segment runs from the previous split (exclusive) to the current split (inclusive).
- * First segment starts at gate 1.
- *
- * @param splits - Array of gate numbers where splits occur (1-indexed, sorted)
- * @param totalGates - Total number of gates in the course
- * @returns Array of CourseSegment objects
- *
- * @example
- * createSegmentsFromSplits([5, 9, 14], 14)
- * // Returns:
- * // [
- * //   { number: 1, name: "Segment 1", startGate: 1, endGate: 5 },
- * //   { number: 2, name: "Segment 2", startGate: 6, endGate: 9 },
- * //   { number: 3, name: "Segment 3", startGate: 10, endGate: 14 }
- * // ]
+ * The sector groups of a course that no group of `existing` covers (same gates, whatever its name)
  */
-export function createSegmentsFromSplits(
-  splits: number[],
+export function missingSectorGroups(
+  clock: Clock,
+  existing: GateGroup[],
+  sectorEnds: number[],
   totalGates: number
-): CourseSegment[] {
-  if (splits.length === 0 || totalGates === 0) {
-    return []
-  }
+): GateGroup[] {
+  const sectors = createGroupsFromSegments(clock, createSegmentsFromSplits(sectorEnds, totalGates))
+  return sectors.filter((sector) => !existing.some((g) => sameGates(g.gates, sector.gates)))
+}
 
-  // Sort splits to ensure correct order
-  const sortedSplits = [...splits].sort((a, b) => a - b)
-
-  const segments: CourseSegment[] = []
-  let startGate = 1
-
-  for (let i = 0; i < sortedSplits.length; i++) {
-    const endGate = sortedSplits[i]
-
-    // Skip if split is beyond total gates or invalid
-    if (endGate > totalGates || endGate < startGate) {
-      continue
-    }
-
-    segments.push({
-      number: segments.length + 1,
-      name: `Segment ${segments.length + 1}`,
-      startGate,
-      endGate,
-    })
-
-    startGate = endGate + 1
-  }
-
-  // Add final segment if there are gates after the last split
-  if (startGate <= totalGates) {
-    segments.push({
-      number: segments.length + 1,
-      name: `Segment ${segments.length + 1}`,
-      startGate,
-      endGate: totalGates,
-    })
-  }
-
-  return segments
+function sameGates(a: number[], b: number[]): boolean {
+  return a.length === b.length && a.every((gate, i) => gate === b[i])
 }
 
 // =============================================================================

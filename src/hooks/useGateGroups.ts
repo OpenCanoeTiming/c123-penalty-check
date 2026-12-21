@@ -9,6 +9,7 @@ import {
   updateGateGroup as updateGateGroupUtil,
   removeGateGroup as removeGateGroupUtil,
   getNextGroupColor,
+  missingSectorGroups,
 } from '../types/gateGroups'
 
 // =============================================================================
@@ -22,6 +23,10 @@ export interface UseGateGroupsOptions {
   courseId?: string | null
   /** Shown race; keys the groups only while the course is not known */
   raceId?: string | null
+  /** `sectorEndsAfterGate` of the course; null when it is not known */
+  sectorEnds?: number[] | null
+  /** Gate count of the course; null when it is not known */
+  totalGates?: number | null
   /** localStorage key prefix */
   storageKeyPrefix?: string
 }
@@ -47,6 +52,10 @@ export interface UseGateGroupsReturn {
   removeGroup: (groupId: string) => void
   /** Clear all custom groups */
   clearCustomGroups: () => void
+  /** The course has sectors, so groups can be made from them */
+  hasSectors: boolean
+  /** Add the course's sector groups that are missing; the other groups stay */
+  addSectorGroups: () => void
   /** Reset to default state (all gates) */
   reset: () => void
 }
@@ -115,6 +124,8 @@ export function useGateGroups(options: UseGateGroupsOptions = {}): UseGateGroups
     eventId = null,
     courseId = null,
     raceId = null,
+    sectorEnds = null,
+    totalGates = null,
     storageKeyPrefix = 'c123-penalty-check-gate-groups',
   } = options
   const clock = useClock()
@@ -127,6 +138,15 @@ export function useGateGroups(options: UseGateGroupsOptions = {}): UseGateGroups
   let current = held
   if (held.key !== storageKey) {
     current = { key: storageKey, config: loadFromStorage(storageKey, oldKey) }
+    setHeld(current)
+  }
+  // A course with sectors and nothing offered for it yet: its sector groups are created, once. The
+  // judge's own groups stay as they are; the mark is stored with the groups.
+  const sectorsKnown = sectorEnds !== null && sectorEnds.length > 0 && totalGates !== null && totalGates > 0
+  if (sectorsKnown && !current.config.sectorGroupsCreated) {
+    const groups =
+      current.config.groups.length === 0 ? missingSectorGroups(clock, [], sectorEnds, totalGates) : current.config.groups
+    current = { key: current.key, config: { ...current.config, groups, sectorGroupsCreated: true } }
     setHeld(current)
   }
   const config = current.config
@@ -209,6 +229,15 @@ export function useGateGroups(options: UseGateGroupsOptions = {}): UseGateGroups
     }))
   }, [setConfig])
 
+  const addSectorGroups = useCallback(() => {
+    if (!sectorsKnown) return
+    setConfig((prev) => ({
+      ...prev,
+      groups: [...prev.groups, ...missingSectorGroups(clock, prev.groups, sectorEnds, totalGates)],
+      sectorGroupsCreated: true,
+    }))
+  }, [sectorsKnown, sectorEnds, totalGates, clock, setConfig])
+
   const reset = useCallback(() => {
     setConfig(() => DEFAULT_GATE_GROUPS_CONFIG)
   }, [setConfig])
@@ -224,6 +253,8 @@ export function useGateGroups(options: UseGateGroupsOptions = {}): UseGateGroups
     updateGroup,
     removeGroup,
     clearCustomGroups,
+    hasSectors: sectorsKnown,
+    addSectorGroups,
     reset,
   }
 }

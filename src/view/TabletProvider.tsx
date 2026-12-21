@@ -44,7 +44,7 @@ function linked(view: TabletView, link: TabletLink | undefined): TabletView {
       connection,
       races: [],
       selectedRaceId: null,
-      gateGroupScope: { eventId: null, courseId: null },
+      gateGroupScope: { eventId: null, courseId: null, sectorEnds: null },
       content: { kind: 'none', reason: 'no-event' },
       progress: { checked: 0, total: 0, openFlags: 0 },
     }
@@ -58,9 +58,10 @@ export function TabletProvider({ source, link, api, policy, clock, storage, ...s
   const derived = useTabletView(source, policy, shell.settings.sortBy, api, { clock, storage })
   const { actions } = derived
   const view = linked(derived.view, link)
-  const groups = useGateGroups({ ...view.gateGroupScope, raceId: view.selectedRaceId })
+  const totalGates = view.content.kind === 'grid' ? view.content.course.gates.length : null
+  const groups = useGateGroups({ ...view.gateGroupScope, raceId: view.selectedRaceId, totalGates })
   const gateGroups: ShellGateGroups = {
-    totalGates: view.content.kind === 'grid' ? view.content.course.gates.length : null,
+    totalGates,
     all: groups.allGroups,
     custom: groups.customGroups,
     active: groups.activeGroup,
@@ -69,6 +70,7 @@ export function TabletProvider({ source, link, api, policy, clock, storage, ...s
     add: groups.addGroup,
     update: groups.updateGroup,
     remove: groups.removeGroup,
+    addSectors: groups.hasSectors ? groups.addSectorGroups : null,
   }
   const tablet = <TabletShell view={view} actions={actions} gateGroups={gateGroups} offerClearPenalty={(policy ?? DEFAULT_TABLET_POLICY).offerClearPenalty} {...shell} />
   return clock ? <ClockProvider clock={clock}>{tablet}</ClockProvider> : tablet

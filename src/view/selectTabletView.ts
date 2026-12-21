@@ -51,6 +51,13 @@ function courseIdOf(state: StoreState, phaseId: string | null): string | null {
   return courseId?.state === 'known' ? courseId.value : null
 }
 
+/** The sector ends of the course the Phase names; null while they are not known. */
+function sectorEndsOf(state: StoreState, phaseId: string | null): number[] | null {
+  const courseId = courseIdOf(state, phaseId)
+  const ends = courseId === null ? undefined : state.courses[courseId]?.sectorEndsAfterGate
+  return ends?.state === 'known' ? ends.value : null
+}
+
 const attemptsOf = (state: StoreState, phaseId: string) =>
   Object.values(state.attempts).filter((a) => a.phaseId === phaseId)
 
@@ -96,7 +103,7 @@ export function selectTabletView(
 ): TabletView {
   const empty = { progress: NO_PROGRESS, writes: [], verification: { state: 'pending' } as const }
   if (store === null) {
-    return { connection: 'connecting', races: [], selectedRaceId: null, gateGroupScope: { eventId: null, courseId: null }, content: { kind: 'none', reason: 'connecting' }, ...empty }
+    return { connection: 'connecting', races: [], selectedRaceId: null, gateGroupScope: { eventId: null, courseId: null, sectorEnds: null }, content: { kind: 'none', reason: 'connecting' }, ...empty }
   }
   const races = listRaces(store, policy).map((r) => ({ ...r, progress: raceProgress(store, r.id, policy) }))
   const selectedRaceId = choosePhase(
@@ -111,6 +118,7 @@ export function selectTabletView(
     gateGroupScope: {
       eventId: store.event?.eventId ?? null,
       courseId: courseIdOf(store, selectedRaceId),
+      sectorEnds: sectorEndsOf(store, selectedRaceId),
     },
     content: content(store, races.length, selectedRaceId, sortBy, writes.corrections),
     progress: progressOfSelected(races, selectedRaceId),

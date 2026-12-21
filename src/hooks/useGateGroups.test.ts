@@ -519,4 +519,124 @@ describe('useGateGroups', () => {
       expect(localStorage.getItem('g-E1-race-run1')).not.toBeNull()
     })
   })
+  describe('groups from the course sectors', () => {
+    type Scope = {
+      eventId?: string | null
+      courseId?: string | null
+      raceId?: string | null
+      sectorEnds?: number[] | null
+      totalGates?: number | null
+    }
+    const SECTORS: Scope = { eventId: 'E1', courseId: 'C1', raceId: 'run1', sectorEnds: [6, 12], totalGates: 18 }
+    const mountScoped = (initial: Scope) =>
+      renderHook((scope: Scope) => useGateGroups({ ...scope, storageKeyPrefix: 'g' }), { initialProps: initial })
+    const gatesOf = (view: ReturnType<typeof mountScoped>) => view.result.current.customGroups.map((g) => g.gates)
+
+    it('creates one group per sector once, named by number and range, with all gates active', () => {
+      const view = mountScoped(SECTORS)
+
+      expect(gatesOf(view)).toEqual([
+        [1, 2, 3, 4, 5, 6],
+        [7, 8, 9, 10, 11, 12],
+        [13, 14, 15, 16, 17, 18],
+      ])
+      expect(view.result.current.customGroups.map((g) => g.name)).toEqual([
+        'Sector 1 (1\u20136)',
+        'Sector 2 (7\u201312)',
+        'Sector 3 (13\u201318)',
+      ])
+      expect(view.result.current.activeGroupId).toBeNull()
+      expect(view.result.current.activeGroup).toBeNull()
+    })
+
+    it('does not bring a removed sector group back, also after a reload', () => {
+      const view = mountScoped(SECTORS)
+      act(() => view.result.current.removeGroup(view.result.current.customGroups[1].id))
+      expect(gatesOf(view)).toHaveLength(2)
+
+      view.rerender({ ...SECTORS, raceId: 'run2' })
+      expect(gatesOf(view)).toHaveLength(2)
+      view.unmount()
+      const reloaded = mountScoped(SECTORS)
+
+      expect(gatesOf(reloaded)).toEqual([[1, 2, 3, 4, 5, 6], [13, 14, 15, 16, 17, 18]])
+    })
+
+    it('does not bring back sector groups the judge removed all of', () => {
+      const view = mountScoped(SECTORS)
+      act(() => view.result.current.clearCustomGroups())
+      view.unmount()
+
+      expect(gatesOf(mountScoped(SECTORS))).toEqual([])
+    })
+
+    it('adds nothing when the judge has groups stored, and the button adds the sectors beside them', () => {
+      localStorage.setItem(
+        'g-E1-C1',
+        JSON.stringify({ version: 1, config: { groups: [{ id: 'own', name: 'Mine', gates: [2, 3], color: '#000' }], activeGroupId: null } })
+      )
+      const view = mountScoped(SECTORS)
+      expect(view.result.current.customGroups.map((g) => g.name)).toEqual(['Mine'])
+
+      act(() => view.result.current.addSectorGroups())
+
+      expect(view.result.current.customGroups.map((g) => g.name)).toEqual([
+        'Mine',
+        'Sector 1 (1\u20136)',
+        'Sector 2 (7\u201312)',
+        'Sector 3 (13\u201318)',
+      ])
+      expect(view.result.current.customGroups[0].id).toBe('own')
+    })
+
+    it('adds only the sector groups that are missing, and keeps a renamed one', () => {
+      const view = mountScoped(SECTORS)
+      act(() => view.result.current.updateGroup(view.result.current.customGroups[0].id, { name: 'Upstream' }))
+      act(() => view.result.current.removeGroup(view.result.current.customGroups[2].id))
+
+      act(() => view.result.current.addSectorGroups())
+
+      expect(view.result.current.customGroups.map((g) => g.name)).toEqual([
+        'Upstream',
+        'Sector 2 (7\u201312)',
+        'Sector 3 (13\u201318)',
+      ])
+      act(() => view.result.current.addSectorGroups())
+      expect(view.result.current.customGroups).toHaveLength(3)
+    })
+
+    it('changes nothing by itself when the sectors of the course change', () => {
+      const view = mountScoped(SECTORS)
+
+      view.rerender({ ...SECTORS, sectorEnds: [9], raceId: 'run2' })
+
+      expect(gatesOf(view)).toHaveLength(3)
+      act(() => view.result.current.addSectorGroups())
+      expect(view.result.current.customGroups.map((g) => g.name).slice(3)).toEqual([
+        'Sector 1 (1\u20139)',
+        'Sector 2 (10\u201318)',
+      ])
+    })
+
+    it('creates no group and offers no button for a course with no sectors or one not known', () => {
+      const none = mountScoped({ ...SECTORS, sectorEnds: [] })
+      expect(gatesOf(none)).toEqual([])
+      expect(none.result.current.hasSectors).toBe(false)
+      act(() => none.result.current.addSectorGroups())
+      expect(gatesOf(none)).toEqual([])
+
+      const unknown = mountScoped({ ...SECTORS, sectorEnds: null, totalGates: null })
+      expect(gatesOf(unknown)).toEqual([])
+      expect(unknown.result.current.hasSectors).toBe(false)
+    })
+
+    it('creates the groups once the course turns up, not before', () => {
+      const view = mountScoped({ ...SECTORS, courseId: null, sectorEnds: null, totalGates: null })
+      expect(gatesOf(view)).toEqual([])
+
+      view.rerender(SECTORS)
+
+      expect(gatesOf(view)).toHaveLength(3)
+    })
+  })
 })

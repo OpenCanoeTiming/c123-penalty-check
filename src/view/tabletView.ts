@@ -143,6 +143,8 @@ export interface GateGroupScope {
   eventId: string | null
   /** Null when the Phase's course is not known. */
   courseId: string | null
+  /** `sectorEndsAfterGate` of that course; null while it is not known. */
+  sectorEnds: number[] | null
 }
 
 /** Everything the tablet shell renders. */

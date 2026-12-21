@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { loadFixture, startHarness, type Harness } from '../fixture/harness'
+import type { Course } from '@opencanoetiming/c123-contract'
 import { selectTabletView, type TabletSelection } from './selectTabletView'
 import { DEFAULT_TABLET_POLICY } from './tabletPolicy'
 
@@ -133,6 +134,7 @@ describe('selectTabletView: gate group scope', () => {
     expect(v.gateGroupScope).toEqual({
       eventId: h.state.event?.eventId,
       courseId: courseId.state === 'known' ? courseId.value : null,
+      sectorEnds: null, // the fixture's course carries no sector ends
     })
     expect(v.gateGroupScope.eventId).toBe('ev2')
   })
@@ -141,6 +143,20 @@ describe('selectTabletView: gate group scope', () => {
     const h = harness()
     const phases = { ...h.state.phases, [K1M_RUN2]: { ...h.state.phases[K1M_RUN2], courseId: { state: 'unavailable' as const } } }
     expect(selectTabletView({ ...h.state, phases }, NO_CHOICE, DEFAULT_TABLET_POLICY).gateGroupScope.courseId).toBeNull()
-    expect(selectTabletView(null, NO_CHOICE, DEFAULT_TABLET_POLICY).gateGroupScope).toEqual({ eventId: null, courseId: null })
+    expect(selectTabletView(null, NO_CHOICE, DEFAULT_TABLET_POLICY).gateGroupScope).toEqual({ eventId: null, courseId: null, sectorEnds: null })
+  })
+
+  it('carries the sector ends of the course, none while they are not known', () => {
+    const h = harness()
+    const phaseCourse = h.state.phases[K1M_RUN2].courseId
+    const courseId = phaseCourse.state === 'known' ? phaseCourse.value : ''
+    const withSectors = (sectorEndsAfterGate: Course['sectorEndsAfterGate']) => ({
+      ...h.state,
+      courses: { ...h.state.courses, [courseId]: { ...h.state.courses[courseId], sectorEndsAfterGate } },
+    })
+    const scope = (state: typeof h.state) => selectTabletView(state, NO_CHOICE, DEFAULT_TABLET_POLICY).gateGroupScope
+
+    expect(scope(withSectors({ state: 'known', value: [3, 5] } as Course['sectorEndsAfterGate'])).sectorEnds).toEqual([3, 5])
+    expect(scope(withSectors({ state: 'not-yet' } as Course['sectorEndsAfterGate'])).sectorEnds).toBeNull()
   })
 })
