@@ -444,4 +444,79 @@ describe('useGateGroups', () => {
       expect(result.current.customGroups).toEqual([])
     })
   })
+
+  describe('groups belong to the course', () => {
+    type Scope = { eventId?: string | null; courseId?: string | null; raceId?: string | null }
+    const mountScoped = (initial: Scope) =>
+      renderHook((scope: Scope) => useGateGroups({ ...scope, storageKeyPrefix: 'g' }), { initialProps: initial })
+
+    it('shows a group of one Phase on another Phase of the same course, active as it was', () => {
+      const view = mountScoped({ eventId: 'E1', courseId: 'C1', raceId: 'run1' })
+      let id = ''
+      act(() => {
+        id = view.result.current.addGroup('Top', [1, 2, 3]).id
+      })
+      act(() => view.result.current.setActiveGroup(id))
+
+      view.rerender({ eventId: 'E1', courseId: 'C1', raceId: 'run2' })
+
+      expect(view.result.current.customGroups.map((g) => g.name)).toEqual(['Top'])
+      expect(view.result.current.activeGroupId).toBe(id)
+    })
+
+    it('does not show them on a Phase of another course', () => {
+      const view = mountScoped({ eventId: 'E1', courseId: 'C1', raceId: 'run1' })
+      act(() => {
+        view.result.current.addGroup('Top', [1, 2, 3])
+      })
+
+      view.rerender({ eventId: 'E1', courseId: 'C2', raceId: 'run1' })
+
+      expect(view.result.current.customGroups).toEqual([])
+    })
+
+    it('does not show them after the event changes, with the same course and race ids', () => {
+      const view = mountScoped({ eventId: 'E1', courseId: 'C1', raceId: 'run1' })
+      act(() => {
+        view.result.current.addGroup('Top', [1, 2, 3])
+      })
+
+      view.rerender({ eventId: 'E2', courseId: 'C1', raceId: 'run1' })
+
+      expect(view.result.current.customGroups).toEqual([])
+    })
+
+    it('takes over an old per-race entry once, then the course entry wins', () => {
+      localStorage.setItem(
+        'g-run1',
+        JSON.stringify({
+          version: 1,
+          config: { groups: [{ id: 'old', name: 'Old', gates: [1], color: '#000' }], activeGroupId: null },
+        })
+      )
+      const view = mountScoped({ eventId: 'E1', courseId: 'C1', raceId: 'run1' })
+      expect(view.result.current.customGroups.map((g) => g.name)).toEqual(['Old'])
+
+      act(() => view.result.current.clearCustomGroups())
+      view.rerender({ eventId: 'E1', courseId: 'C1', raceId: 'run1' })
+      const again = mountScoped({ eventId: 'E1', courseId: 'C1', raceId: 'run1' })
+
+      expect(again.result.current.customGroups).toEqual([])
+      expect(localStorage.getItem('g-run1')).toContain('Old')
+    })
+
+    it('keeps the groups with the race while the course is not known', () => {
+      const view = mountScoped({ eventId: 'E1', courseId: null, raceId: 'run1' })
+      act(() => {
+        view.result.current.addGroup('Mine', [4])
+      })
+
+      view.rerender({ eventId: 'E1', courseId: null, raceId: 'run2' })
+      expect(view.result.current.customGroups).toEqual([])
+
+      view.rerender({ eventId: 'E1', courseId: null, raceId: 'run1' })
+      expect(view.result.current.customGroups.map((g) => g.name)).toEqual(['Mine'])
+      expect(localStorage.getItem('g-E1-race-run1')).not.toBeNull()
+    })
+  })
 })

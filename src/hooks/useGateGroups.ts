@@ -16,7 +16,11 @@ import {
 // =============================================================================
 
 export interface UseGateGroupsOptions {
-  /** Race ID for localStorage key scoping */
+  /** Event the groups are kept under */
+  eventId?: string | null
+  /** Course of the shown Phase; null when it is not known (the groups then stay with the race) */
+  courseId?: string | null
+  /** Shown race; keys the groups only while the course is not known */
   raceId?: string | null
   /** localStorage key prefix */
   storageKeyPrefix?: string
@@ -58,25 +62,35 @@ interface StoredGateGroupsData {
   config: GateGroupsConfig
 }
 
-function getStorageKey(prefix: string, raceId: string | null): string {
-  return raceId ? `${prefix}-${raceId}` : prefix
+/**
+ * Groups belong to the course under the event; with no course known they stay with the race under the
+ * event. Without an event (no scope at all) the key is the old per-race one.
+ */
+function getStorageKey(
+  prefix: string,
+  eventId: string | null,
+  courseId: string | null,
+  raceId: string | null
+): string {
+  if (!eventId) return raceId ? `${prefix}-${raceId}` : prefix
+  if (courseId) return `${prefix}-${eventId}-${courseId}`
+  return raceId ? `${prefix}-${eventId}-race-${raceId}` : `${prefix}-${eventId}`
 }
 
-function loadFromStorage(key: string): GateGroupsConfig {
+function readStored(key: string): GateGroupsConfig | null {
   try {
     const stored = localStorage.getItem(key)
-    if (!stored) return DEFAULT_GATE_GROUPS_CONFIG
-
+    if (!stored) return null
     const data: StoredGateGroupsData = JSON.parse(stored)
-    if (data.version !== STORAGE_VERSION) {
-      // Migration could be done here if needed
-      return DEFAULT_GATE_GROUPS_CONFIG
-    }
-
-    return data.config
+    return data.version === STORAGE_VERSION ? data.config : DEFAULT_GATE_GROUPS_CONFIG
   } catch {
     return DEFAULT_GATE_GROUPS_CONFIG
   }
+}
+
+/** The stored groups of `key`; a course with none yet takes over the shown race's old entry, which stays. */
+function loadFromStorage(key: string, oldKey: string | null): GateGroupsConfig {
+  return readStored(key) ?? (oldKey ? readStored(oldKey) : null) ?? DEFAULT_GATE_GROUPS_CONFIG
 }
 
 function saveToStorage(key: string, config: GateGroupsConfig): void {
@@ -98,32 +112,36 @@ function saveToStorage(key: string, config: GateGroupsConfig): void {
 
 export function useGateGroups(options: UseGateGroupsOptions = {}): UseGateGroupsReturn {
   const {
+    eventId = null,
+    courseId = null,
     raceId = null,
     storageKeyPrefix = 'c123-penalty-check-gate-groups',
   } = options
   const clock = useClock()
 
-  // Storage key based on race ID
-  const storageKey = useMemo(
-    () => getStorageKey(storageKeyPrefix, raceId),
-    [storageKeyPrefix, raceId]
+  const storageKey = getStorageKey(storageKeyPrefix, eventId, courseId, raceId)
+  const oldKey = eventId && courseId && raceId ? `${storageKeyPrefix}-${raceId}` : null
+
+  // The groups of the shown key; a changed key loads its own before anything is shown or saved
+  const [held, setHeld] = useState(() => ({ key: storageKey, config: loadFromStorage(storageKey, oldKey) }))
+  let current = held
+  if (held.key !== storageKey) {
+    current = { key: storageKey, config: loadFromStorage(storageKey, oldKey) }
+    setHeld(current)
+  }
+  const config = current.config
+  const setConfig = useCallback(
+    (update: (prev: GateGroupsConfig) => GateGroupsConfig) =>
+      setHeld((prev) => ({ ...prev, config: update(prev.config) })),
+    []
   )
 
-  // State
-  const [config, setConfig] = useState<GateGroupsConfig>(() =>
-    loadFromStorage(storageKey)
-  )
-
-  // Load from storage when race changes
+  // Save to storage when config changes; a default never written stays unwritten
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setConfig(loadFromStorage(storageKey))
-  }, [storageKey])
-
-  // Save to storage when config changes
-  useEffect(() => {
-    saveToStorage(storageKey, config)
-  }, [storageKey, config])
+    if (held.key !== storageKey) return
+    if (held.config === DEFAULT_GATE_GROUPS_CONFIG && localStorage.getItem(storageKey) === null) return
+    saveToStorage(storageKey, held.config)
+  }, [storageKey, held])
 
   // All groups: ALL_GATES + custom
   const allGroups = useMemo(() => [ALL_GATES_GROUP, ...config.groups], [config.groups])
@@ -143,7 +161,7 @@ export function useGateGroups(options: UseGateGroupsOptions = {}): UseGateGroups
       ...prev,
       activeGroupId: groupId,
     }))
-  }, [])
+  }, [setConfig])
 
   const addGroup = useCallback(
     (name: string, gates: number[], color?: string): GateGroup => {
@@ -161,7 +179,7 @@ export function useGateGroups(options: UseGateGroupsOptions = {}): UseGateGroups
 
       return newGroup
     },
-    [config.groups, clock]
+    [config.groups, clock, setConfig]
   )
 
   const updateGroup = useCallback(
@@ -171,7 +189,7 @@ export function useGateGroups(options: UseGateGroupsOptions = {}): UseGateGroups
         groups: updateGateGroupUtil(prev.groups, groupId, updates),
       }))
     },
-    []
+    [setConfig]
   )
 
   const removeGroup = useCallback((groupId: string) => {
@@ -181,7 +199,7 @@ export function useGateGroups(options: UseGateGroupsOptions = {}): UseGateGroups
       // If removing active group, reset to all gates
       activeGroupId: prev.activeGroupId === groupId ? null : prev.activeGroupId,
     }))
-  }, [])
+  }, [setConfig])
 
   const clearCustomGroups = useCallback(() => {
     setConfig((prev) => ({
@@ -189,11 +207,11 @@ export function useGateGroups(options: UseGateGroupsOptions = {}): UseGateGroups
       groups: [],
       activeGroupId: null,
     }))
-  }, [])
+  }, [setConfig])
 
   const reset = useCallback(() => {
-    setConfig(DEFAULT_GATE_GROUPS_CONFIG)
-  }, [])
+    setConfig(() => DEFAULT_GATE_GROUPS_CONFIG)
+  }, [setConfig])
 
   return {
     allGroups,

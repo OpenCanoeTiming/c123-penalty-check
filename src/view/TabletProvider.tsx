@@ -44,6 +44,7 @@ function linked(view: TabletView, link: TabletLink | undefined): TabletView {
       connection,
       races: [],
       selectedRaceId: null,
+      gateGroupScope: { eventId: null, courseId: null },
       content: { kind: 'none', reason: 'no-event' },
       progress: { checked: 0, total: 0, openFlags: 0 },
     }
@@ -57,7 +58,7 @@ export function TabletProvider({ source, link, api, policy, clock, storage, ...s
   const derived = useTabletView(source, policy, shell.settings.sortBy, api, { clock, storage })
   const { actions } = derived
   const view = linked(derived.view, link)
-  const groups = useGateGroups({ raceId: view.selectedRaceId })
+  const groups = useGateGroups({ ...view.gateGroupScope, raceId: view.selectedRaceId })
   const gateGroups: ShellGateGroups = {
     totalGates: view.content.kind === 'grid' ? view.content.course.gates.length : null,
     all: groups.allGroups,

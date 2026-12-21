@@ -45,6 +45,12 @@ function courseOf(state: StoreState, phaseId: string): GridCourse | 'not-configu
   return { gates: course.gates.value.map((g) => ({ number: g.number, upstream: g.kind === 'upstream' })) }
 }
 
+/** The course the Phase names; null when it names none or is not held. */
+function courseIdOf(state: StoreState, phaseId: string | null): string | null {
+  const courseId = phaseId === null ? undefined : state.phases[phaseId]?.courseId
+  return courseId?.state === 'known' ? courseId.value : null
+}
+
 const attemptsOf = (state: StoreState, phaseId: string) =>
   Object.values(state.attempts).filter((a) => a.phaseId === phaseId)
 
@@ -90,7 +96,7 @@ export function selectTabletView(
 ): TabletView {
   const empty = { progress: NO_PROGRESS, writes: [], verification: { state: 'pending' } as const }
   if (store === null) {
-    return { connection: 'connecting', races: [], selectedRaceId: null, content: { kind: 'none', reason: 'connecting' }, ...empty }
+    return { connection: 'connecting', races: [], selectedRaceId: null, gateGroupScope: { eventId: null, courseId: null }, content: { kind: 'none', reason: 'connecting' }, ...empty }
   }
   const races = listRaces(store, policy).map((r) => ({ ...r, progress: raceProgress(store, r.id, policy) }))
   const selectedRaceId = choosePhase(
@@ -102,6 +108,10 @@ export function selectTabletView(
     connection: 'connected',
     races,
     selectedRaceId,
+    gateGroupScope: {
+      eventId: store.event?.eventId ?? null,
+      courseId: courseIdOf(store, selectedRaceId),
+    },
     content: content(store, races.length, selectedRaceId, sortBy, writes.corrections),
     progress: progressOfSelected(races, selectedRaceId),
     writes: writeEntries(store, writes.own, writes.corrections, writes.now, writes.receivedAt, writes.failedChecks),
