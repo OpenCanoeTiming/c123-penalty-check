@@ -20,6 +20,8 @@ export interface ShellGateGroups {
   add: (name: string, gates: number[], color?: string) => GateGroup
   update: (groupId: string, updates: Partial<Omit<GateGroup, 'id'>>) => void
   remove: (groupId: string) => void
+  /** Adds the course's missing sector groups; null for a course without sectors. */
+  addSectors?: (() => void) | null
 }
 
 export interface TabletShellProps {
@@ -283,6 +285,7 @@ export function TabletShell({
           onUpdateGroup={gateGroups.update}
           onRemoveGroup={gateGroups.remove}
           onSetActiveGroup={gateGroups.setActive}
+          onAddSectorGroups={gateGroups.addSectors ?? undefined}
           onClose={() => setShowGateGroupEditor(false)}
         />
       )}

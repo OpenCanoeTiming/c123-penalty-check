@@ -26,6 +26,8 @@ export interface GateGroupEditorProps {
   onRemoveGroup: (groupId: string) => void
   /** Callback when active group changes */
   onSetActiveGroup: (groupId: string | null) => void
+  /** Add the course's missing sector groups; absent for a course without sectors (no button) */
+  onAddSectorGroups?: () => void
   /** Close the editor (close button, Escape, backdrop) */
   onClose: () => void
 }
@@ -50,6 +52,7 @@ export function GateGroupEditor({
   onUpdateGroup,
   onRemoveGroup,
   onSetActiveGroup,
+  onAddSectorGroups,
   onClose,
 }: GateGroupEditorProps) {
   const [editingGroup, setEditingGroup] = useState<EditingGroup | null>(null)
@@ -186,6 +189,12 @@ export function GateGroupEditor({
         {!editingGroup && (
           <Button variant="secondary" onClick={startNewGroup} className={styles.addButton}>
             + Add Group
+          </Button>
+        )}
+
+        {!editingGroup && onAddSectorGroups && (
+          <Button variant="secondary" onClick={onAddSectorGroups} className={styles.addButton}>
+            + From Course Sectors
           </Button>
         )}
 
