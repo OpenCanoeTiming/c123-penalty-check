@@ -138,11 +138,19 @@ export interface WriteView {
   actions: WriteEntryAction[]
 }
 
+/** What the judge's gate groups are kept under: the event, and the course of the selected Phase. */
+export interface GateGroupScope {
+  eventId: string | null
+  /** Null when the Phase's course is not known. */
+  courseId: string | null
+}
+
 /** Everything the tablet shell renders. */
 export interface TabletView {
   connection: ConnectionView
   races: RaceOption[]
   selectedRaceId: string | null
+  gateGroupScope: GateGroupScope
   content: TabletContent
   /** Check progress of the selected race; zeros when there is none. */
   progress: CheckProgressView
