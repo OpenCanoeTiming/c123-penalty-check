@@ -326,8 +326,10 @@ export function TabletShell({
         if (content.kind === 'grid') {
           return (
             <ResultsGrid
-              // Key forces remount when gate count changes, ensuring sticky recalculates
-              key={`grid-${content.course.gates.length}`}
+              // One mount per race selection: later data updates the rows in place, so an open
+              // menu and the keyboard focus survive. The sticky columns need no remount on a
+              // changed gate count - the headers and cells are laid out from the rendered gates.
+              key={`grid-${selectedRaceId}`}
               rows={content.rows}
               course={content.course}
               activeGateGroup={gateGroups.active}
