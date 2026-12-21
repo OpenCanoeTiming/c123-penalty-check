@@ -123,3 +123,24 @@ describe('selectTabletView: grid', () => {
     expect(content.kind === 'grid' && content.rows.map((r) => r.key)).toEqual([`${K1M_RUN2}:12`, `${K1M_RUN2}:3`, `${K1M_RUN2}:7`])
   })
 })
+
+describe('selectTabletView: gate group scope', () => {
+  it('names the event and the course of the selected Phase, for the gate groups to be kept under', () => {
+    const h = harness()
+    const v = view(h)
+    const courseId = h.state.phases[K1M_RUN2].courseId
+    expect(courseId.state).toBe('known')
+    expect(v.gateGroupScope).toEqual({
+      eventId: h.state.event?.eventId,
+      courseId: courseId.state === 'known' ? courseId.value : null,
+    })
+    expect(v.gateGroupScope.eventId).toBe('ev2')
+  })
+
+  it('has no course for a Phase whose course is not known, and nothing before the store', () => {
+    const h = harness()
+    const phases = { ...h.state.phases, [K1M_RUN2]: { ...h.state.phases[K1M_RUN2], courseId: { state: 'unavailable' as const } } }
+    expect(selectTabletView({ ...h.state, phases }, NO_CHOICE, DEFAULT_TABLET_POLICY).gateGroupScope.courseId).toBeNull()
+    expect(selectTabletView(null, NO_CHOICE, DEFAULT_TABLET_POLICY).gateGroupScope).toEqual({ eventId: null, courseId: null })
+  })
+})
