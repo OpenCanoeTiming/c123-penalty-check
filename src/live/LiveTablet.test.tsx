@@ -264,7 +264,7 @@ describe('LiveTablet: the age of the data in an outage (#240)', () => {
     act(() => clock.advance(60_000))
     expect(stale('No connection · data from 14:32:05 · 1 min')).not.toBeNull()
     act(() => clock.advance(60_000))
-    expect(stale('No connection · data from 14:32:05 · 3 min')).not.toBeNull()
+    expect(stale('No connection · data from 14:32:05 · 2 min')).not.toBeNull()
   })
 
   it('keeps the rows shown before the outage', async () => {
