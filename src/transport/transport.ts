@@ -41,7 +41,11 @@ export type TransportOptions = {
   clock: Clock
   /** `null`: no event configured yet (§7.1 `404 event-not-found`), not an error. */
   onState(state: StoreState | null): void
-  onStatus(status: TransportStatus): void
+  /**
+   * `lastFrameAt`: when, on the injected Clock, the last frame (a heartbeat included) or hydration arrived; null before any.
+   * Never a server timestamp.
+   */
+  onStatus(status: TransportStatus, lastFrameAt: number | null): void
 }
 
 export type Transport = {
@@ -153,11 +157,12 @@ export function startTransport(o: TransportOptions): Transport {
   let held: StoreState | null = null
   let lastSeq = -Infinity // the last applied seq; used only to discard what was already applied (§1.6)
   let status: TransportStatus | null = null
+  let lastFrameAt: number | null = null
 
   const setStatus = (next: TransportStatus) => {
     if (next === status) return
     status = next
-    o.onStatus(next)
+    o.onStatus(next, lastFrameAt)
   }
 
   const drop = () => {
@@ -215,6 +220,7 @@ export function startTransport(o: TransportOptions): Transport {
                 // no event configured yet (§7.1): wait for event.changed
                 buffer = null
                 hydrated = true
+                lastFrameAt = o.clock.now()
                 held = null
                 lastSeq = -Infinity
                 o.onState(null)
@@ -231,6 +237,7 @@ export function startTransport(o: TransportOptions): Transport {
               }
               buffer = null
               hydrated = true
+              lastFrameAt = o.clock.now()
               lastSeq = seq
               held = state
               o.onState(state)
@@ -255,6 +262,7 @@ export function startTransport(o: TransportOptions): Transport {
           failed()
           return
         }
+        lastFrameAt = o.clock.now()
         const msg = frame.msg
         if (msg.type === 'diagnostics.updated') return // admin audience only (§7.2)
         if (buffer) {

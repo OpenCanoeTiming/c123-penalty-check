@@ -22,6 +22,7 @@ const settings: Settings = {
 function view(overrides: Partial<TabletView> = {}): TabletView {
   return {
     connection: 'connected',
+    staleSince: null,
     races: [{ id: 'R1', label: 'K1m', running: true, progress: null }],
     selectedRaceId: 'R1',
     content: {

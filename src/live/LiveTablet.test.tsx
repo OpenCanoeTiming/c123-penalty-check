@@ -247,3 +247,66 @@ describe('LiveTablet on the server', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 })
+
+describe('LiveTablet: the age of the data in an outage (#240)', () => {
+  const at = (h: number, m: number, sec: number) => new Date(2027, 3, 4, h, m, sec).getTime()
+  const bibs = () => screen.queryAllByRole('rowheader').map((cell) => cell.textContent)
+  const stale = (text: string) => screen.queryByText(text)
+
+  it('names the time of the last message and its age, and the age advances', async () => {
+    clock = createFakeClock(at(14, 32, 5))
+    const server = fakeServer(read('slalom-two-classes-two-days'))
+    await mountLive(server)
+    expect(screen.queryByText(/No connection/)).toBeNull()
+    act(() => clock.advance(LIVENESS_TIMEOUT_MS))
+    expect(live()).toBeNull()
+    expect(stale('No connection · data from 14:32:05 · 20 s')).not.toBeNull()
+    act(() => clock.advance(60_000))
+    expect(stale('No connection · data from 14:32:05 · 1 min')).not.toBeNull()
+    act(() => clock.advance(60_000))
+    expect(stale('No connection · data from 14:32:05 · 2 min')).not.toBeNull()
+  })
+
+  it('keeps the rows shown before the outage', async () => {
+    clock = createFakeClock(at(14, 32, 5))
+    const server = fakeServer(read('slalom-two-classes-two-days'))
+    await mountLive(server)
+    const before = bibs()
+    expect(before.length).toBeGreaterThan(0)
+    act(() => clock.advance(LIVENESS_TIMEOUT_MS + 30_000))
+    expect(bibs()).toEqual(before)
+  })
+
+  it('is LIVE again with no age in the render of the next handshake', async () => {
+    clock = createFakeClock(at(14, 32, 5))
+    const server = fakeServer(read('slalom-two-classes-two-days'))
+    await mountLive(server)
+    await act(async () => server.socket().on.close())
+    expect(stale('No connection · data from 14:32:05 · 0 s')).not.toBeNull()
+    act(() => clock.advance(RECONNECT_DELAY_MS))
+    await act(async () => server.socket().on.open())
+    await flush()
+    expect(live()).not.toBeNull()
+    expect(screen.queryByText(/No connection/)).toBeNull()
+  })
+
+  it('counts a heartbeat without data as the last message', async () => {
+    clock = createFakeClock(at(14, 32, 5))
+    const server = fakeServer(read('slalom-two-classes-two-days'))
+    await mountLive(server)
+    act(() => clock.advance(8_000))
+    await send(server, { seq: 1_000_000, type: 'sources.updated', sources: {} })
+    act(() => clock.advance(LIVENESS_TIMEOUT_MS))
+    expect(stale('No connection · data from 14:32:13 · 20 s')).not.toBeNull()
+  })
+
+  it('does not use the age from a server timestamp', async () => {
+    // observedAt of the fixture is years away from the fake Clock; the age is the Clock's alone
+    clock = createFakeClock(at(14, 32, 5))
+    const server = fakeServer(read('slalom-two-classes-two-days'))
+    await mountLive(server)
+    await send(server, { seq: 1_000_000, type: 'sources.updated', sources: {}, observedAt: '2020-01-01T00:00:00.000Z' })
+    act(() => clock.advance(LIVENESS_TIMEOUT_MS))
+    expect(stale('No connection · data from 14:32:05 · 20 s')).not.toBeNull()
+  })
+})
