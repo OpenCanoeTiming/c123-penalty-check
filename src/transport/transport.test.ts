@@ -93,6 +93,7 @@ function setup(routes: Routes = eventRoutes()) {
   const sockets: FakeSocket[] = []
   const states: (StoreState | null)[] = []
   const statuses: TransportStatus[] = []
+  const stamps: (number | null)[] = []
 
   const fetch: FetchLike = (url, init) => {
     const path = url.slice(SERVER.length)
@@ -118,7 +119,10 @@ function setup(routes: Routes = eventRoutes()) {
     openSocket,
     clock,
     onState: (s) => states.push(s),
-    onStatus: (s) => statuses.push(s),
+    onStatus: (s, at) => {
+      statuses.push(s)
+      stamps.push(at)
+    },
   })
 
   const socket = () => sockets[sockets.length - 1]
@@ -131,7 +135,7 @@ function setup(routes: Routes = eventRoutes()) {
   }
   const status = () => statuses[statuses.length - 1]
   const reads = (path: string) => log.filter((l) => l === `GET ${path}`).length
-  return { clock, log, sockets, states, statuses, transport, socket, send, last, held, status, reads }
+  return { clock, log, sockets, states, statuses, stamps, transport, socket, send, last, held, status, reads }
 }
 
 async function settle() {
@@ -628,5 +632,55 @@ describe('browserSocket', () => {
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+})
+
+describe('transport: when the last frame arrived (#240)', () => {
+  const stampOfStale = (t: ReturnType<typeof setup>) => t.stamps[t.statuses.lastIndexOf('stale')]
+
+  it('reports the time of the last data frame, on the Clock, when it turns stale', async () => {
+    const t = setup()
+    t.socket().on.open()
+    await settle()
+    t.clock.advance(5_000)
+    const at = t.clock.now()
+    t.send(className(20, 'data'))
+    t.clock.advance(LIVENESS_TIMEOUT_MS)
+    expect(t.status()).toBe('stale')
+    expect(stampOfStale(t)).toBe(at)
+  })
+
+  it('counts a heartbeat without data as the last frame', async () => {
+    const t = setup()
+    t.socket().on.open()
+    await settle()
+    t.clock.advance(5_000)
+    t.send(className(20, 'data'))
+    t.clock.advance(3_000)
+    const at = t.clock.now()
+    t.send({ seq: 21, type: 'sources.updated', sources: {} })
+    t.clock.advance(LIVENESS_TIMEOUT_MS)
+    expect(stampOfStale(t)).toBe(at)
+  })
+
+  it('counts the hydration as a frame when nothing arrived after it', async () => {
+    const t = setup()
+    t.clock.advance(2_000)
+    t.socket().on.open()
+    await settle()
+    const at = t.clock.now()
+    t.clock.advance(LIVENESS_TIMEOUT_MS)
+    expect(stampOfStale(t)).toBe(at)
+  })
+
+  it('does not move the time while the handshake repeats during the outage', async () => {
+    const t = setup()
+    t.socket().on.open()
+    await settle()
+    const at = t.clock.now()
+    t.clock.advance(LIVENESS_TIMEOUT_MS)
+    t.clock.advance(LIVENESS_TIMEOUT_MS) // a second cycle without an answer
+    expect(t.statuses.filter((s) => s === 'stale')).toHaveLength(1)
+    expect(stampOfStale(t)).toBe(at)
   })
 })
