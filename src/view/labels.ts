@@ -48,7 +48,7 @@ export function markLabel(mark: string): string {
   return Object.hasOwn(MARK_LABELS, mark) ? MARK_LABELS[mark] : mark
 }
 
-/** The corrections list (#194 choice 4; CONTRACTS §2.9, §4, §7.3). */
+/** The corrections list (CONTRACTS §2.9, §4, §7.3). */
 export const pendingText = (seconds: number) => `pending ${seconds} s`
 /** What Canoe123 holds on a gate; an empty gate reads as no penalty, never "null". */
 export const holdsText = (value: unknown) => (value === null ? 'Canoe123 holds no penalty' : `Canoe123 holds ${String(value)}`)
@@ -71,7 +71,7 @@ export const REFUSAL_LABELS: Record<PenaltyFailure, string> = {
   'unexpected-response': 'unexpected answer from the server',
 }
 
-/** Why a row takes no penalty write (CONTRACTS §2.5, §7.1; #194 choice 8). */
+/** Why a row takes no penalty write (CONTRACTS §2.5, §7.1). */
 export const NOT_WRITABLE_TEXTS: Record<NotWritableReason, string> = {
   'run-open': 'run still open',
   'not-finished': 'not finished',

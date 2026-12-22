@@ -1,5 +1,5 @@
 /**
- * Which listed Phase the tablet shows (#194 choice 1; ARCHITECTURE §2): the judge's own choice while
+ * Which listed Phase the tablet shows (ARCHITECTURE §2): the judge's own choice while
  * it is listed; otherwise the Phase of the first on-course Attempt; otherwise the Phase of the most
  * recently changed Standing; otherwise none ("select a race"). Only a listed Phase is ever chosen.
  */

@@ -33,7 +33,7 @@ export interface TabletProviderProps {
 
 /**
  * The view as the connection allows: what is held stays shown while the link is not live, only the
- * indicator changes (#194 choice 13); with no event configured yet, that is the main area.
+ * indicator changes; with no event configured yet, that is the main area.
  */
 function linked(view: TabletView, link: TabletLink | undefined): TabletView {
   if (!link) return view

@@ -49,7 +49,7 @@ export function useServerDiscovery({ serverUrl }: UseServerDiscoveryOptions): Di
   // One discovery per component instance, shared across effect runs. A
   // StrictMode remount keeps refs but cancels the first effect's closure, so
   // the remount must re-subscribe to the in-flight attempt rather than skip
-  // it (#130) - and must not start a second subnet scan either.
+  // it - and must not start a second subnet scan either.
   const discoveryRef = useRef<Promise<string | null> | null>(null)
 
   useEffect(() => {
