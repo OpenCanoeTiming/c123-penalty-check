@@ -6,7 +6,7 @@ import { selectTabletView } from './selectTabletView'
 import { DEFAULT_TABLET_POLICY } from './tabletPolicy'
 
 // Tier 3 through the harness (TEST-ARCHITECTURE §3.3): check progress on the server's checks and flags,
-// by the client's own rules kept from today (#194 choice 15): the gates of finished rows without a mark,
+// by the client's own rules kept from today: the gates of finished rows without a mark,
 // counted as verified only when the server says so; an open flag keeps a race from "done".
 // CLIENT-OBLIGATIONS L217, L218.
 

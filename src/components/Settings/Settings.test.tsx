@@ -44,7 +44,7 @@ describe('Settings', () => {
     expect(screen.queryByLabelText('Theme')).not.toBeInTheDocument()
   })
 
-  it('lists Delete and Backspace as removing the penalty (#227)', () => {
+  it('lists Delete and Backspace as removing the penalty', () => {
     renderSettings()
     fireEvent.click(screen.getByRole('tab', { name: 'Keyboard' }))
 
@@ -108,7 +108,7 @@ describe('Settings', () => {
     expect(screen.getByText('Enter a valid host:port or ws:// URL')).toBeInTheDocument()
   })
 
-  it('has no Client ID field: the new API has no client channel for the tablet (#194 choice 12)', () => {
+  it('has no Client ID field: the new API has no client channel for the tablet', () => {
     renderSettings()
     fireEvent.click(screen.getByRole('tab', { name: 'Server' }))
     expect(screen.queryByLabelText('Client ID')).not.toBeInTheDocument()

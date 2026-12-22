@@ -1,6 +1,6 @@
 // This tablet's unresolved writes across a reload (CONTRACTS §2.9, §7.3): their ids are kept in local
 // storage and read again with `GET /api/writes/{writeId}` after every handshake. An id leaves once its
-// write is confirmed or not found; a mismatched or superseded one stays until the judge dismisses it (#187).
+// write is confirmed or not found; a mismatched or superseded one stays until the judge dismisses it.
 import type { WriteRequest } from '@opencanoetiming/c123-contract'
 import type { Api } from '../transport/api'
 

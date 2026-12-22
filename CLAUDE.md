@@ -76,6 +76,7 @@ C123 Penalty Check — web application for penalty verification and correction i
 2. **Tablet-first** — optimized for 1024px/1366px breakpoints
 3. **Design system mandatory** — use `@opencanoetiming/timing-design-system`, no inline styles
 4. **Screenshots after visual changes** — run `node scripts/take-screenshots.mjs`
+5. **A comment or a test name says why, in words** — a ruling (R-nn) or a section of `docs/arch` may be named where it is the reason; never an issue number, a pull request number or a review round
 
 ---
 

@@ -2,7 +2,7 @@
  * The server's direct answers to this tablet's check and flag commands, shown until the store has caught
  * up with them (CONTRACTS §7.4): a check shows on the `200` body of its `PUT` or on its `check.updated`,
  * whichever comes first; a removal on the `204`; a flag on its `201`/`200` body or its `flag.updated`.
- * Nothing is shown before the server has answered (#194 choice 6).
+ * Nothing is shown before the server has answered.
  */
 import type { GateCheck, GateFlag } from '@opencanoetiming/c123-contract'
 import type { StoreState } from '../store/store'

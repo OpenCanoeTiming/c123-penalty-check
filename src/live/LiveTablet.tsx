@@ -1,5 +1,5 @@
 /**
- * The tablet on the server (#189): transport → store → view-model → shell, with the commands on the same
+ * The tablet on the server: transport → store → view-model → shell, with the commands on the same
  * server (CONTRACTS §1.6, §7.1-§7.4). `?source=fixture&fixture=<id>` plays that synthetic fixture in place
  * of the transport, with commands that send nothing.
  */

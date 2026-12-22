@@ -1,5 +1,5 @@
 /**
- * The race selector's list (#181): every race Phase of a slalom Class, in `programmeOrder`, those
+ * The race selector's list: every race Phase of a slalom Class, in `programmeOrder`, those
  * without one last. A Phase whose Class is not held is not listed yet (CLIENT-OBLIGATIONS L104).
  */
 import type { Phase } from '@opencanoetiming/c123-contract'

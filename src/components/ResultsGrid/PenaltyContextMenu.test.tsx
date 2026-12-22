@@ -176,7 +176,7 @@ describe('PenaltyContextMenu structure', () => {
     expect(screen.getByRole('separator')).toBeInTheDocument()
   })
 
-  it('renders the value options, and Delete (Del) below them (#227)', () => {
+  it('renders the value options, and Delete (Del) below them', () => {
     render(<PenaltyContextMenu {...base} />)
     expect(screen.getByText('Clear (0)')).toBeInTheDocument()
     expect(screen.getByText('Touch (2s)')).toBeInTheDocument()

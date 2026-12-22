@@ -264,7 +264,7 @@ export function ResultsGrid({
     [visibleGateIndices, onPenaltySubmit, numberAt, announce, offerClearPenalty]
   )
 
-  // Keyboard input for penalty values (0, 2, 5; Delete and Backspace clear the gate, #227)
+  // Keyboard input for penalty values (0, 2, 5; Delete and Backspace clear the gate)
   const { handleKeyDown: handleInputKeyDown } = useKeyboardInput({
     onCancel: () => {
       fiveTarget.current = null // Escape drops the half-typed 5 and the attempt it was bound to

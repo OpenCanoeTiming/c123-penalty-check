@@ -1,6 +1,6 @@
 /**
  * Check progress of one race on the server's checks and flags, by the tablet's own rules
- * (`TabletPolicy.checkProgress`, #194 choice 15): the gates of finished rows without a mark, a gate
+ * (`TabletPolicy.checkProgress`): the gates of finished rows without a mark, a gate
  * counted as checked while the server says `verified`; open flags on counted rows keep a race from "done".
  */
 import type { Attempt } from '@opencanoetiming/c123-contract'

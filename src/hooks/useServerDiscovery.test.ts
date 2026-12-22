@@ -22,7 +22,7 @@ describe('useServerDiscovery', () => {
     vi.mocked(discoverC123Server).mockReset()
   })
 
-  it('resolves to found under StrictMode (#130)', async () => {
+  it('resolves to found under StrictMode', async () => {
     vi.mocked(discoverC123Server).mockResolvedValue('http://192.168.1.50:27123')
 
     const { result } = renderHook(() => useServerDiscovery({ serverUrl: DEFAULT_SERVER_URL }), STRICT)

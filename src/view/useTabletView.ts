@@ -1,10 +1,9 @@
 /**
  * Feeds the tablet shell from a store source: holds the latest store state and the judge's choice,
- * and derives the TabletView through `selectTabletView`. In #181 the source is the fixture source;
- * the live source follows (#189). Checks and flags go to the server through `api` (CONTRACTS §7.4) and
- * show on its answer; without an `api` they are inert. A penalty correction goes through the
- * corrections (#186) and lives on as its WriteRequest (CONTRACTS §2.9, §7.3); the judge's own correction
- * checks its gate per `policy.checkOnOwnWrite` (#194 choice 2).
+ * and derives the TabletView through `selectTabletView`. The source is the fixture source or the live
+ * one. Checks and flags go to the server through `api` (CONTRACTS §7.4) and show on its answer; without
+ * an `api` they are inert. A penalty correction goes through the corrections and lives on as its WriteRequest (CONTRACTS §2.9, §7.3); the judge's own correction
+ * checks its gate per `policy.checkOnOwnWrite`.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { WriteRequest } from '@opencanoetiming/c123-contract'
@@ -125,8 +124,8 @@ export function useTabletView(
   )
 
   /**
-   * Checks the target gate of an own write, or removes the gate's check when the write is a clear (#227
-   * choice 2); shown on the server's answer. An open flag is left alone.
+   * Checks the target gate of an own write, or removes the gate's check when the write is a clear;
+   * shown on the server's answer. An open flag is left alone.
    */
   const checkWritten = useCallback(
     async (write: WriteRequest) => {

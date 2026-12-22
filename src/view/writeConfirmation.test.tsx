@@ -17,7 +17,8 @@ import { useTabletView, type StoreSource } from './useTabletView'
 // Tier 3: a fixture played by FixtureSource on a fake Clock through the store and the view-model, and into
 // the DOM of the real shell, with the judge's corrections sent through an injected fetch fake whose
 // answers are typed by the contract package (TEST-ARCHITECTURE §3.3, §5; CONTRACTS §2.9, §4, §7.3).
-// #194 choices 2, 4 and 9. CLIENT-OBLIGATIONS L121, L126, L129, L149, L197, L199-L205, L222, L223.
+// The operator choices: the own correction checks its gate, how a correction reads until settled, and a
+// result deleted under a pending correction. CLIENT-OBLIGATIONS L121, L126, L129, L149, L197, L199-L205, L222, L223.
 
 HTMLElement.prototype.scrollBy = HTMLElement.prototype.scrollBy || vi.fn()
 
@@ -321,7 +322,7 @@ describe('corrections that did not become a write', () => {
   })
 })
 
-describe('the judge’s own correction checks the gate (#194 choice 2)', () => {
+describe('the judge’s own correction checks the gate', () => {
   it('on-accept: the check is sent when the server accepts the correction, never before', async () => {
     const m = mountHook('slalom-k1m-write-pending-confirmed')
     expect(DEFAULT_TABLET_POLICY.checkOnOwnWrite).toBe('on-accept')
@@ -363,7 +364,7 @@ describe('the judge’s own correction checks the gate (#194 choice 2)', () => {
   })
 })
 
-describe('a clear: Delete is a correction with value null (#227; CONTRACTS §7.3)', () => {
+describe('a clear: Delete is a correction with value null (CONTRACTS §7.3)', () => {
   const CLEAR = 'slalom-k1m-clear-pending-confirmed'
   const CHECK_URL = `/api/attempts/${PHASE}/2/checks/2`
   const checkAt2 = (view: TabletView) => rowOf(view, BIB2).gateStates[1].check
@@ -469,7 +470,7 @@ describe('a clear: Delete is a correction with value null (#227; CONTRACTS §7.3
     expect(m.server.calls).toEqual([])
   })
 
-  describe('the check on the gate (#227 choice 2)', () => {
+  describe('the check on the gate when the judge clears a penalty', () => {
     it('on-accept: the gate’s check is removed when the server accepts the clear, never before', async () => {
       const m = mountHook(CLEAR)
       expect(checkAt2(m.view())).toBe('verified')

@@ -1,5 +1,5 @@
 /**
- * The life of a correction, by lookup from the WriteRequest (CONTRACTS §2.9, §4, §7.3; #194 choice 4):
+ * The life of a correction, by lookup from the WriteRequest (CONTRACTS §2.9, §4, §7.3):
  * the entries of the corrections list and the write state of a cell. Nothing here resolves by elapsed
  * time; `now` only ages a pending entry, from the tablet's own receipt of it (§2.6, §2.9), never from
  * the server's `submittedAt`.

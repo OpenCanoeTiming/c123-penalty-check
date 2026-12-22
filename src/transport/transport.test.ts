@@ -635,7 +635,7 @@ describe('browserSocket', () => {
   })
 })
 
-describe('transport: when the last frame arrived (#240)', () => {
+describe('transport: when the last frame arrived', () => {
   const stampOfStale = (t: ReturnType<typeof setup>) => t.stamps[t.statuses.lastIndexOf('stale')]
 
   it('reports the time of the last data frame, on the Clock, when it turns stale', async () => {

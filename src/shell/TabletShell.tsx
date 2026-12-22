@@ -187,8 +187,8 @@ export function TabletShell({
         // Stay open and say why. Closing on failure is indistinguishable
         // from success to anyone not holding a devtools window: the flag
         // sits exactly where it was and nothing explains it. That is how a
-        // server-side CORS gap (no PATCH in Access-Control-Allow-Methods,
-        // OpenCanoeTiming/c123-server#162) read on a tablet as "Resolve just
+        // server-side CORS gap (no PATCH in Access-Control-Allow-Methods)
+        // read on a tablet as "Resolve just
         // does nothing".
         if (failure) return { ...current, submitting: false, error: failure }
 

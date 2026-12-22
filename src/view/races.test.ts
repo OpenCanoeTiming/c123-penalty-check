@@ -7,7 +7,7 @@ import { applyMessage } from '../store/store'
 import { listRaces } from './races'
 import { DEFAULT_TABLET_POLICY } from './tabletPolicy'
 
-// #194 choice 11: a Kayak Cross race is not listed. CLIENT-OBLIGATIONS L28: structure from Class.discipline.
+// A Kayak Cross race is not listed (it comes after the first slalom event). CLIENT-OBLIGATIONS L28: structure from Class.discipline.
 
 const FIXTURE = resolve(process.cwd(), 'tests/fixtures/synthetic/slalom-two-classes-two-days.json')
 const hydrated = () => startHarness(loadFixture(JSON.parse(readFileSync(FIXTURE, 'utf8'))), { offsetMs: 1_234 }).state

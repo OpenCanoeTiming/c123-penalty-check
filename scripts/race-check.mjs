@@ -103,7 +103,7 @@ function expectedResult(attempt) {
 function expectedPenalty(attempt) {
   const o = known(attempt.outcome)
   if (!o || (o.kind !== 'duration' && o.kind !== 'running')) return ''
-  return o.penaltySeconds === 0 ? '' : `+${o.penaltySeconds}` // a clean run leaves the column empty, as the legacy tablet did (#225)
+  return o.penaltySeconds === 0 ? '' : `+${o.penaltySeconds}` // a clean run leaves the column empty, as the legacy tablet did
 }
 const startOrderOf = (a) => known(a.startOrder) ?? null
 const bibCompare = (a, b) => a.bib.localeCompare(b.bib, undefined, { numeric: true })

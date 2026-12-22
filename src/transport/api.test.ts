@@ -107,7 +107,7 @@ describe('api: the one place that reads a response (§1.4)', () => {
     ])
   })
 
-  it('gives up after the request timeout on the Clock with status 0 and aborts the request (#189)', async () => {
+  it('gives up after the request timeout on the Clock with status 0 and aborts the request', async () => {
     const clock = createFakeClock(0)
     const calls: Call[] = []
     const hung: FetchLike = (url, init) => {

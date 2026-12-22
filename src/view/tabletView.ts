@@ -113,7 +113,7 @@ export type VerificationView =
   | { state: 'unavailable'; reason: string }
 
 /**
- * Status of an entry in the corrections list (#194 choice 4): a write of this tablet's own by its
+ * Status of an entry in the corrections list: a write of this tablet's own by its
  * WriteRequest's status, or a correction that did not become a write. A confirmed write is not listed.
  */
 export type WriteEntryStatus = 'pending' | 'mismatched' | 'superseded' | 'waiting-for-close' | 'refused'
