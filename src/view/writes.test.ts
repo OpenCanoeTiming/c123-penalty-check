@@ -6,7 +6,7 @@ import type { Correction } from '../write/corrections'
 import { cellWriteState, writeEntries } from './writes'
 
 // Tier 3 over the harness: the list entries and the cell marks by lookup from the WriteRequest
-// (CONTRACTS §2.9, §4, §7.3; #194 choice 4). CLIENT-OBLIGATIONS L199-L205, L222.
+// (CONTRACTS §2.9, §4, §7.3). CLIENT-OBLIGATIONS L199-L205, L222.
 
 const run = (name: string, steps?: number) => {
   const h = startHarness(

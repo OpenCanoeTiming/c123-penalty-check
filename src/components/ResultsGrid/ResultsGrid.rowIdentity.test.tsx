@@ -5,7 +5,7 @@ import { createFakeClock, type FakeClock } from '../../clock/fakeClock'
 import type { GridCourse, GridRow } from '../../view/tabletView'
 import { ResultsGrid } from './ResultsGrid'
 
-// Tier 3 on the DOM of the grid (#229): the rows are rebuilt and re-sorted on every store update, so
+// Tier 3 on the DOM of the grid: the rows are rebuilt and re-sorted on every store update, so
 // the open context menu and the keyboard focus belong to an attempt (the row key), not to a position.
 
 HTMLElement.prototype.scrollBy = HTMLElement.prototype.scrollBy || vi.fn()

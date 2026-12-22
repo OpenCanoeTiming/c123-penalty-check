@@ -165,7 +165,7 @@ describe('write requests (CONTRACTS §2.9, §4 rule 4, §7.2, §9.7)', () => {
     expect(value(h.state.attempts[A1].gates)).toMatchObject([{}, {}, {}, { penalty: 2 }, {}, {}])
     expect(h.state.attempts[A1].gates).toMatchObject({ source: 'tcp', provisional: false })
 
-    // The 202 body or a GET /api/writes/{writeId} answered before the echo, arriving after it (#186).
+    // The 202 body or a GET /api/writes/{writeId} answered before the echo, arriving after it.
     const pending: WriteRequest = {
       writeId: 'w-0001',
       target: { phaseId: P, bib: '1', run: 1, field: 'gate-penalty' },

@@ -12,7 +12,7 @@ import { TabletProvider } from '../view/TabletProvider'
 import type { StoreSource } from '../view/useTabletView'
 
 // The results grid mounts once per race selection: later data updates rows in place and nothing open in
-// the grid is lost (c123-penalty-check#174). The mounts are counted through a wrapper around the real grid.
+// the grid is lost. The mounts are counted through a wrapper around the real grid.
 
 const mounts = vi.hoisted(() => ({ count: 0 }))
 vi.mock('../components/ResultsGrid', async (importOriginal) => {

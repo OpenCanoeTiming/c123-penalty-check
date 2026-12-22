@@ -14,7 +14,7 @@ import { useTabletView, type StoreSource } from './useTabletView'
 // Tier 3: a fixture played by FixtureSource on a fake Clock through the store and the view-model, with the
 // judge's check and flag actions sent through an injected fetch fake whose answers are typed by the
 // contract package (TEST-ARCHITECTURE §3.3; CONTRACTS §1.5, §7.4). A check shows when the server has
-// answered, never before (#194 choice 6). CLIENT-OBLIGATIONS L211-L218.
+// answered, never before. CLIENT-OBLIGATIONS L211-L218.
 
 const SERVER = 'http://tablet-host:27123'
 const PHASE = 'K1M_BR1_6'

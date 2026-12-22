@@ -70,7 +70,7 @@ describe("tracker: this tablet's writes across a reload", () => {
     expect(tracker.ids()).toEqual(['w-1'])
   })
 
-  it('drops a write once it is confirmed, and keeps a mismatched and a superseded one until forgotten (#187)', async () => {
+  it('drops a write once it is confirmed, and keeps a mismatched and a superseded one until forgotten', async () => {
     const calls: Call[] = []
     const routes: Record<string, Reply> = {
       '/api/writes/w-1': { status: 200, body: write('w-1', 'confirmed') },

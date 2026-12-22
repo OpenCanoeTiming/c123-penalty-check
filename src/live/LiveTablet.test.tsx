@@ -13,8 +13,7 @@ import { LiveTablet } from './LiveTablet'
 
 // Tier 3 (TEST-ARCHITECTURE §3.3): the live mount composed with an in-memory fetch and WebSocket, fed from a
 // fixture's hydration responses (the §7.1 bodies by GET path) and its steps (the §7.2 messages), on a fake
-// Clock; the fixture source of the same fixture is the reference. CONTRACTS §1.6, §7.1-§7.3; #189, #194
-// choices 3 and 13. CLIENT-OBLIGATIONS L24, L59, L66, L198.
+// Clock; the fixture source of the same fixture is the reference. CONTRACTS §1.6, §7.1-§7.3; a correction on an open run is not offered, and an outage keeps what is held. CLIENT-OBLIGATIONS L24, L59, L66, L198.
 
 HTMLElement.prototype.scrollBy = HTMLElement.prototype.scrollBy || vi.fn()
 
@@ -248,7 +247,7 @@ describe('LiveTablet on the server', () => {
   })
 })
 
-describe('LiveTablet: the age of the data in an outage (#240)', () => {
+describe('LiveTablet: the age of the data in an outage', () => {
   const at = (h: number, m: number, sec: number) => new Date(2027, 3, 4, h, m, sec).getTime()
   const bibs = () => screen.queryAllByRole('rowheader').map((cell) => cell.textContent)
   const stale = (text: string) => screen.queryByText(text)

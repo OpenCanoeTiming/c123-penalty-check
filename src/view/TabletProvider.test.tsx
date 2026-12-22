@@ -10,7 +10,7 @@ import { TabletProvider } from './TabletProvider'
 import type { StoreSource } from './useTabletView'
 
 // Tier 3: a fixture played by FixtureSource on a fake Clock, through the store and the view-model, into
-// the DOM of the real TabletShell (TEST-ARCHITECTURE §3.3). CLIENT-OBLIGATIONS L73, L144, L225; #194 choice 1.
+// the DOM of the real TabletShell (TEST-ARCHITECTURE §3.3). CLIENT-OBLIGATIONS L73, L144, L225.
 
 HTMLElement.prototype.scrollBy = HTMLElement.prototype.scrollBy || vi.fn()
 

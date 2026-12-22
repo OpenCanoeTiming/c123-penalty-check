@@ -13,7 +13,7 @@ import type {
 import { applyMessage, hydrate, type Hydration } from './store'
 
 // Synthetic fixtures (RULINGS R-27), written from CONTRACTS §1.2, §1.6, §7.1 and §7.2
-// and the CLIENT-OBLIGATIONS rows #178 cites.
+// and the CLIENT-OBLIGATIONS rows the store follows.
 
 const AT = '2026-09-15T10:14:02.083Z'
 const LATER = '2026-09-15T10:14:30.000Z'

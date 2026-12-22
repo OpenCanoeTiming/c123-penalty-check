@@ -12,9 +12,9 @@ import { TabletProvider } from '../../view/TabletProvider'
 import type { GridCourse, GridRow } from '../../view/tabletView'
 import { ResultsGrid } from './ResultsGrid'
 
-// Tier 3 on the DOM of the grid: the write states of #187 as the judge meets them (CLIENT-OBLIGATIONS
-// L181, L187, L190, L199; #194 choices 7 and 8), and the delivered value and the Course's gate numbers
-// (review of #196, note 4).
+// Tier 3 on the DOM of the grid: the write states as the judge meets them (CLIENT-OBLIGATIONS
+// L181, L187, L190, L199; who can be corrected, and that a penalty is cleared), and the delivered value and
+// the Course's gate numbers.
 
 HTMLElement.prototype.scrollBy = HTMLElement.prototype.scrollBy || vi.fn()
 // Time is the injected fake Clock, never a global fake-timer patch (CLIENT-OBLIGATIONS L123).
@@ -168,7 +168,7 @@ describe('read-only rows', () => {
     expect(screen.getByRole('status')).toHaveTextContent('run still open')
   })
 
-  it('Delete on a cell that shows no penalty sends nothing (#227 choice 3)', () => {
+  it('Delete on a cell that shows no penalty sends nothing: there is nothing to cancel', () => {
     const onPenaltySubmit = renderGrid([row({ gates: [null, 0, 0, 0], writable: { writable: true } })])
     focusFirstCell()
     press('Delete')

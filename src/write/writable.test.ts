@@ -16,7 +16,7 @@ const harness = (name: string) =>
   )
 
 describe('writable: who may be written', () => {
-  it('defaults to not offering a write while the run is open (#194 choice 3)', () => {
+  it('defaults to not offering a write while the run is open', () => {
     expect(WRITE_WHILE_RUN_OPEN).toBe('disable')
   })
 

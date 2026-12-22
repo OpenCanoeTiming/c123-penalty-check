@@ -8,7 +8,7 @@ import { DEFAULT_TABLET_POLICY } from './tabletPolicy'
 
 // Tier 3 through the harness (TEST-ARCHITECTURE §3.3): the race list, its labels and the Phase choice
 // of the TabletView. CLIENT-OBLIGATIONS L27, L28, L42, L44, L45, L47, L73, L104, L143, L144, L147, L225;
-// operator choices #194 (1, 11).
+// the operator choices on the race opened on and on Kayak Cross races not listed.
 
 const FIXTURE = resolve(process.cwd(), 'tests/fixtures/synthetic/slalom-two-classes-two-days.json')
 const harness = () => startHarness(loadFixture(JSON.parse(readFileSync(FIXTURE, 'utf8'))), { offsetMs: 1_234 })

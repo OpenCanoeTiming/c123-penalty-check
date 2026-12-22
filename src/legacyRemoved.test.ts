@@ -1,5 +1,5 @@
 /**
- * The legacy path is gone whole (#192): nothing under src/ names a legacy REST
+ * The legacy path is gone whole: nothing under src/ names a legacy REST
  * route or the legacy gate-string parser, and no component or shell source
  * imports a deleted module. The forbidden strings are assembled from parts so
  * this file, which is scanned like every other, does not match itself.

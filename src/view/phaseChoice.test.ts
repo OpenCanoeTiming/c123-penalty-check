@@ -5,7 +5,7 @@ import { loadFixture, startHarness } from '../fixture/harness'
 import { applyMessage } from '../store/store'
 import { choosePhase } from './phaseChoice'
 
-// #194 choice 1; CLIENT-OBLIGATIONS L73, L225; ARCHITECTURE §2.
+// The judge's own choice wins while listed. CLIENT-OBLIGATIONS L73, L225; ARCHITECTURE §2.
 
 const FIXTURE = resolve(process.cwd(), 'tests/fixtures/synthetic/slalom-two-classes-two-days.json')
 const harness = () => startHarness(loadFixture(JSON.parse(readFileSync(FIXTURE, 'utf8'))), { offsetMs: 1_234 })
