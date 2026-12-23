@@ -241,6 +241,42 @@ describe('flags', () => {
     ])
   })
 
+  it('sends a different flag on the same gate with a new key after a failed submit, since the first may have arrived', async () => {
+    const { hook, server } = mount(STALE)
+    let failure: Promise<string | null> = Promise.resolve(null)
+    act(() => {
+      failure = hook.result.current.actions.raiseFlag(PHASE, BIB1, 3, 'touch on 3?', 2)
+    })
+    await server.calls[0].drop()
+    await failure
+
+    let success: Promise<string | null> = Promise.resolve('pending')
+    act(() => {
+      success = hook.result.current.actions.raiseFlag(PHASE, BIB1, 3, 'pole moved on 3', null)
+    })
+    await server.calls[1].reply(201, OPEN)
+    expect(await success).toBeNull()
+
+    const keys = server.calls.map((c) => c.init?.headers?.['Idempotency-Key'])
+    expect(keys[1]).toEqual(expect.any(String))
+    expect(keys[1]).not.toBe(keys[0])
+  })
+
+  it('sends a flag that differs only in its suggested value with a new key', async () => {
+    const { hook, server } = mount(STALE)
+    let failure: Promise<string | null> = Promise.resolve(null)
+    act(() => {
+      failure = hook.result.current.actions.raiseFlag(PHASE, BIB1, 3, 'touch on 3?', 2)
+    })
+    await server.calls[0].drop()
+    await failure
+    act(() => {
+      void hook.result.current.actions.raiseFlag(PHASE, BIB1, 3, 'touch on 3?', 50)
+    })
+    const keys = server.calls.map((c) => c.init?.headers?.['Idempotency-Key'])
+    expect(keys[1]).not.toBe(keys[0])
+  })
+
   it('resolves a flag and shows the cell plain on the server’s answer; sends no penalty and no run', async () => {
     const { hook, server } = mount(STALE)
     act(() => {
