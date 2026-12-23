@@ -6,7 +6,7 @@
  * checks its gate per `policy.checkOnOwnWrite`.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { WriteRequest } from '@opencanoetiming/c123-contract'
+import type { Attempt, WriteRequest } from '@opencanoetiming/c123-contract'
 import type { Clock } from '../clock/clock'
 import { productionClock } from '../clock/productionClock'
 import { checkFailure, putCheck, removeCheck } from '../commands/checks'
@@ -51,6 +51,16 @@ function readRemembered(): string | null {
 
 const NOT_YET = 'Not available yet'
 const GONE = 'The competitor is no longer in the race.'
+const EARLIER_FLAG = 'The server answered with an earlier flag, not this one. Send it again.'
+
+/** What a flag key was made against: the presented run and every flag of the row's gate with its state. */
+function gateSeen(state: StoreState | null, attempt: Attempt, gate: number): string {
+  const flags = Object.values(state?.flags ?? {})
+    .filter((f) => f.attemptId === attempt.attemptId && f.gate === gate)
+    .map((f) => `${f.flagId}:${f.resolution === undefined ? 'open' : 'resolved'}`)
+    .sort()
+  return JSON.stringify([presentedRun(attempt), flags])
+}
 
 /** `state` with the WriteRequests this tablet got as answers; a resolved write is never turned back (§2.9). */
 function withWrites(state: StoreState, answered: Readonly<Record<string, WriteRequest>>): StoreState {
@@ -95,8 +105,13 @@ export function useTabletView(
   const latest = useRef<StoreState | null>(null)
   /** The store as shown, the server's answers included. */
   const shownRef = useRef<StoreState | null>(null)
-  /** Idempotency-Key of a flag submit not yet answered with success, by row and gate (CONTRACTS §1.5). */
-  const flagKeys = useRef(new Map<string, string>())
+  /**
+   * Idempotency-Key of a flag submit not yet answered with success, by row and gate (CONTRACTS §1.5). A failed
+   * submit may still have reached the server, so the key belongs to one attempt of the judge to raise one
+   * flag: it serves a retry of the same body while nothing about the gate has changed (`seen`), and ends when
+   * the dialog is closed, when a flag for the gate arrives or changes, or when the run changes.
+   */
+  const flagKeys = useRef(new Map<string, { key: string; body: string; seen: string }>())
   const policyRef = useRef(policy)
   useEffect(() => {
     policyRef.current = policy
@@ -299,17 +314,28 @@ export function useTabletView(
       const attempt = shownRef.current?.attempts[rowKey]
       if (!attempt) return GONE
       const target = JSON.stringify([rowKey, gate])
-      const key = flagKeys.current.get(target) ?? crypto.randomUUID()
-      flagKeys.current.set(target, key)
       const body = typeof suggestedValue === 'number' ? { gate, comment, suggestedValue } : { gate, comment }
+      const bodyText = JSON.stringify(body)
+      const seen = gateSeen(shownRef.current, attempt, gate)
+      const held = flagKeys.current.get(target)
+      const key = held?.body === bodyText && held.seen === seen ? held.key : crypto.randomUUID()
+      flagKeys.current.set(target, { key, body: bodyText, seen })
       const result = await raiseFlag(api, attempt.phaseId, attempt.bib, body, key)
       if (!result.ok) return failureText(result.error)
       flagKeys.current.delete(target)
+      // only a repeated key (200) answers with the earlier flag, and one resolved or of another run is not this
+      // judge's flag; a 201 is always the judge's own new flag
+      const run = presentedRun(shownRef.current?.attempts[rowKey] ?? attempt)
+      if (result.status === 200 && (result.body.resolution !== undefined || result.body.run !== run)) return EARLIER_FLAG
       answer((a) => answerFlag(a, result.body))
       return null
     },
     [api, answer]
   )
+
+  const abandonFlag = useCallback((rowKey: string, gate: number) => {
+    flagKeys.current.delete(JSON.stringify([rowKey, gate]))
+  }, [])
 
   const resolve = useCallback(
     async (_raceId: string, flagId: string, resolution?: string) => {
@@ -381,10 +407,11 @@ export function useTabletView(
       toggleCheck,
       verifySection,
       raiseFlag: raise,
+      abandonFlag,
       resolveFlag: resolve,
       writeAction,
     }),
-    [selectRace, submitPenalty, toggleCheck, verifySection, raise, resolve, writeAction]
+    [selectRace, submitPenalty, toggleCheck, verifySection, raise, abandonFlag, resolve, writeAction]
   )
 
   return { view, actions }

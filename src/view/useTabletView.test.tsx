@@ -241,6 +241,117 @@ describe('flags', () => {
     ])
   })
 
+  it('sends a different flag on the same gate with a new key after a failed submit, since the first may have arrived', async () => {
+    const { hook, server } = mount(STALE)
+    let failure: Promise<string | null> = Promise.resolve(null)
+    act(() => {
+      failure = hook.result.current.actions.raiseFlag(PHASE, BIB1, 3, 'touch on 3?', 2)
+    })
+    await server.calls[0].drop()
+    await failure
+
+    let success: Promise<string | null> = Promise.resolve('pending')
+    act(() => {
+      success = hook.result.current.actions.raiseFlag(PHASE, BIB1, 3, 'pole moved on 3', null)
+    })
+    await server.calls[1].reply(201, OPEN)
+    expect(await success).toBeNull()
+
+    const keys = server.calls.map((c) => c.init?.headers?.['Idempotency-Key'])
+    expect(keys[1]).toEqual(expect.any(String))
+    expect(keys[1]).not.toBe(keys[0])
+  })
+
+  it('sends a flag that differs only in its suggested value with a new key', async () => {
+    const { hook, server } = mount(STALE)
+    let failure: Promise<string | null> = Promise.resolve(null)
+    act(() => {
+      failure = hook.result.current.actions.raiseFlag(PHASE, BIB1, 3, 'touch on 3?', 2)
+    })
+    await server.calls[0].drop()
+    await failure
+    act(() => {
+      void hook.result.current.actions.raiseFlag(PHASE, BIB1, 3, 'touch on 3?', 50)
+    })
+    const keys = server.calls.map((c) => c.init?.headers?.['Idempotency-Key'])
+    expect(keys[1]).not.toBe(keys[0])
+  })
+
+  const RAISED = 'slalom-k1m-flag-raised-resolved' // step 1: a flag on gate 3 of bib 1 arrives, step 2: it is resolved
+
+  /** A first submit that fails on the network, which may still have reached the server. */
+  async function failFirst(hook: ReturnType<typeof mount>['hook'], server: ReturnType<typeof mount>['server']) {
+    let failure: Promise<string | null> = Promise.resolve(null)
+    act(() => {
+      failure = hook.result.current.actions.raiseFlag(PHASE, BIB1, 3, 'touch on 3?', 2)
+    })
+    await server.calls[0].drop()
+    await failure
+  }
+  const keyOf = (server: ReturnType<typeof mount>['server'], n: number) => server.calls[n].init?.headers?.['Idempotency-Key']
+
+  it('takes a new key for the same flag once the dialog was closed, since closing ends that attempt', async () => {
+    const { hook, server } = mount(RAISED)
+    await failFirst(hook, server)
+    act(() => hook.result.current.actions.abandonFlag(BIB1, 3))
+    act(() => {
+      void hook.result.current.actions.raiseFlag(PHASE, BIB1, 3, 'touch on 3?', 2)
+    })
+    expect(keyOf(server, 1)).not.toBe(keyOf(server, 0))
+  })
+
+  it('takes a new key for the same flag once a flag for that gate has reached the tablet, raised or resolved', async () => {
+    const { hook, server, playTo } = mount(RAISED)
+    await failFirst(hook, server)
+    playTo(1)
+    act(() => {
+      void hook.result.current.actions.raiseFlag(PHASE, BIB1, 3, 'touch on 3?', 2)
+    })
+    expect(keyOf(server, 1)).not.toBe(keyOf(server, 0))
+    await server.calls[1].drop()
+    playTo(2)
+    act(() => {
+      void hook.result.current.actions.raiseFlag(PHASE, BIB1, 3, 'touch on 3?', 2)
+    })
+    expect(keyOf(server, 2)).not.toBe(keyOf(server, 1))
+  })
+
+  it('does not report success for a 200 that answers with an already resolved flag, and sends the next try with a new key', async () => {
+    const { hook, server } = mount(RAISED)
+    let result: Promise<string | null> = Promise.resolve('pending')
+    act(() => {
+      result = hook.result.current.actions.raiseFlag(PHASE, BIB1, 3, 'touch on 3?', 2)
+    })
+    await server.calls[0].reply(200, { ...OPEN, resolution: { resolvedAt: '2026-09-15T10:21:00.000Z' } })
+    expect(await result).toBe('The server answered with an earlier flag, not this one. Send it again.')
+    expect(cell(hook.result.current.view, BIB1, 3).openFlag).toBeNull()
+    act(() => {
+      void hook.result.current.actions.raiseFlag(PHASE, BIB1, 3, 'touch on 3?', 2)
+    })
+    expect(keyOf(server, 1)).not.toBe(keyOf(server, 0))
+  })
+
+  it('does not report success for a 200 that answers with a flag of another run', async () => {
+    const { hook, server } = mount(RAISED)
+    let result: Promise<string | null> = Promise.resolve('pending')
+    act(() => {
+      result = hook.result.current.actions.raiseFlag(PHASE, BIB1, 3, 'touch on 3?', 2)
+    })
+    await server.calls[0].reply(200, { ...OPEN, run: 2 })
+    expect(await result).toBe('The server answered with an earlier flag, not this one. Send it again.')
+    expect(cell(hook.result.current.view, BIB1, 3).openFlag).toBeNull()
+  })
+
+  it('reports success for a 201 whose flag is of a run the tablet does not present yet, since a 201 is always the judge’s own new flag', async () => {
+    const { hook, server } = mount(RAISED)
+    let result: Promise<string | null> = Promise.resolve('pending')
+    act(() => {
+      result = hook.result.current.actions.raiseFlag(PHASE, BIB1, 3, 'touch on 3?', 2)
+    })
+    await server.calls[0].reply(201, { ...OPEN, run: 2 })
+    expect(await result).toBeNull()
+  })
+
   it('resolves a flag and shows the cell plain on the server’s answer; sends no penalty and no run', async () => {
     const { hook, server } = mount(STALE)
     act(() => {

@@ -3,7 +3,7 @@
  * no grid has its empty state, and a grid view renders the grid.
  */
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent, within } from '@testing-library/react'
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react'
 import { TabletShell, type TabletShellProps } from './TabletShell'
 import type { NoGridReason, TabletActions, TabletView, WriteView } from '../view/tabletView'
 import type { Settings } from '../hooks/useSettings'
@@ -60,6 +60,7 @@ function actions(): TabletActions {
     toggleCheck: vi.fn(),
     verifySection: vi.fn(),
     raiseFlag: vi.fn().mockResolvedValue(null),
+    abandonFlag: vi.fn(),
     resolveFlag: vi.fn().mockResolvedValue(null),
     writeAction: vi.fn(),
   }
@@ -84,7 +85,10 @@ function renderShell(tabletView: TabletView, tabletActions: TabletActions = acti
       remove: vi.fn(),
     },
   }
-  return render(<TabletShell {...props} />)
+  const result = render(<TabletShell {...props} />)
+  /** Shows a later view of the same shell, as the store's next state would. */
+  const showView = (next: TabletView) => result.rerender(<TabletShell {...props} view={next} />)
+  return Object.assign(result, { showView })
 }
 
 function none(reason: NoGridReason, overrides: Partial<TabletView> = {}): TabletView {
@@ -181,5 +185,72 @@ describe('TabletShell footer', () => {
   it('shows no indicator when there is nothing to list', () => {
     renderShell(view())
     expect(screen.queryByRole('button', { name: /corrections/i })).toBeNull()
+  })
+})
+
+describe('TabletShell flag dialog', () => {
+  const OFFLINE = 'Could not reach the server - it may be offline or blocking the request.'
+
+  function openAddFlag() {
+    fireEvent.contextMenu(screen.getAllByRole('gridcell')[0])
+    fireEvent.click(screen.getByText('Add flag…'))
+  }
+
+  /** The view with a flag open on gate 1 of the row, as the broadcast would show it. */
+  function withFlag(comment: string, suggestedValue?: number | null): TabletView {
+    const base = view()
+    if (base.content.kind !== 'grid') throw new Error('no grid')
+    const [row] = base.content.rows
+    const gateStates = [{ ...row.gateStates[0], openFlag: { id: 'f-1', comment, suggestedValue, resolved: false } }, row.gateStates[1]]
+    return view({ content: { ...base.content, rows: [{ ...row, gateStates }] } })
+  }
+
+  it('ends the flag key when the dialog is closed with Cancel', () => {
+    const tabletActions = actions()
+    renderShell(view(), tabletActions)
+    openAddFlag()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(tabletActions.abandonFlag).toHaveBeenCalledWith('42', 1)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('ends the flag key when the dialog is closed with Escape', () => {
+    const tabletActions = actions()
+    renderShell(view(), tabletActions)
+    openAddFlag()
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    expect(tabletActions.abandonFlag).toHaveBeenCalledWith('42', 1)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('closes the dialog as a success when the judge’s own flag arrives by broadcast after a failed submit, with no second request', async () => {
+    const tabletActions = actions()
+    vi.mocked(tabletActions.raiseFlag).mockResolvedValue(OFFLINE)
+    const shell = renderShell(view(), tabletActions)
+    openAddFlag()
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'touch on 1?' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add flag' }))
+    expect(await screen.findByText(OFFLINE)).toBeInTheDocument()
+
+    shell.showView(withFlag('touch on 1?', undefined))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(tabletActions.raiseFlag).toHaveBeenCalledTimes(1)
+    expect(tabletActions.abandonFlag).toHaveBeenCalledWith('42', 1)
+  })
+
+  it('keeps the dialog and its failure when the flag that arrives says something else', async () => {
+    const tabletActions = actions()
+    vi.mocked(tabletActions.raiseFlag).mockResolvedValue(OFFLINE)
+    const shell = renderShell(view(), tabletActions)
+    openAddFlag()
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'touch on 1?' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add flag' }))
+    expect(await screen.findByText(OFFLINE)).toBeInTheDocument()
+
+    shell.showView(withFlag('pole moved on 1', undefined))
+
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(screen.getByText(OFFLINE)).toBeInTheDocument()
   })
 })

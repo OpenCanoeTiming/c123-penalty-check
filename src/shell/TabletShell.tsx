@@ -58,6 +58,16 @@ interface FlagDialogState {
   target: FlagDialogTarget
   error: string | null
   submitting: boolean
+  /** What a create submit sent, and the gate's open flag then; the broadcast of that flag may arrive after a failure. */
+  /** The judge's own flag arrived by broadcast: the dialog is done. */
+  arrived?: boolean
+  sent?: { comment: string; suggestedValue: number | null; flagBefore: string | null }
+}
+
+/** The open flag on a gate of a row of the view, if any. */
+function openFlagOn(view: TabletView, rowKey: string, gate: number): FlagView | null {
+  if (view.content.kind !== 'grid') return null
+  return view.content.rows.find((r) => r.key === rowKey)?.gateStates[gate - 1]?.openFlag ?? null
 }
 
 const WRITE_ACTION_LABELS: Record<WriteEntryAction, string> = {
@@ -162,15 +172,26 @@ export function TabletShell({
     [selectedRaceId, openFlagDialog]
   )
 
-  const handleFlagDialogClose = useCallback(() => setFlagDialog(null), [])
+  const handleFlagDialogClose = useCallback(() => {
+    if (flagDialog?.target.mode === 'create') actions.abandonFlag(flagDialog.target.rowKey, flagDialog.target.gate)
+    setFlagDialog(null)
+  }, [flagDialog, actions])
 
   const handleFlagDialogSubmit = useCallback(
     async (input: FlagDialogSubmitInput) => {
       if (!flagDialog || flagDialog.submitting) return
       const { target } = flagDialog
 
+      const sent =
+        target.mode === 'create'
+          ? {
+              comment: input.comment ?? '',
+              suggestedValue: input.suggestedValue ?? null,
+              flagBefore: openFlagOn(view, target.rowKey, target.gate)?.id ?? null,
+            }
+          : undefined
       setFlagDialog((current) =>
-        current?.target === target ? { ...current, submitting: true, error: null } : current
+        current?.target === target ? { ...current, submitting: true, error: null, sent } : current
       )
 
       const failure =
@@ -195,8 +216,24 @@ export function TabletShell({
         return null
       })
     },
-    [flagDialog, actions]
+    [flagDialog, actions, view]
   )
+
+  // A submit that failed on the way back may have arrived: its flag then shows up by broadcast, and a resend
+  // would raise a second identical one. That flag is the judge's own, so the dialog closes as a success.
+  // Set while rendering (the dialog's own state), not in an effect.
+  if (flagDialog && !flagDialog.arrived && flagDialog.target.mode === 'create' && flagDialog.error && flagDialog.sent) {
+    const { rowKey, gate } = flagDialog.target
+    const { comment, suggestedValue, flagBefore } = flagDialog.sent
+    const flag = openFlagOn(view, rowKey, gate)
+    if (flag && flag.id !== flagBefore && flag.comment === comment && (flag.suggestedValue ?? null) === suggestedValue) {
+      setFlagDialog({ ...flagDialog, arrived: true })
+    }
+  }
+  const arrivedKey = flagDialog?.arrived && flagDialog.target.mode === 'create' ? flagDialog.target : null
+  useEffect(() => {
+    if (arrivedKey) actions.abandonFlag(arrivedKey.rowKey, arrivedKey.gate)
+  }, [arrivedKey, actions])
 
   const { checked, total, openFlags } = view.progress
   const footerProgress = {
@@ -311,7 +348,7 @@ export function TabletShell({
       )}
 
       {/* Flag Dialog (create/resolve) */}
-      {flagDialog && (
+      {flagDialog && !flagDialog.arrived && (
         <FlagDialog
           mode={flagDialog.target.mode}
           flag={flagDialog.target.mode === 'resolve' ? flagDialog.target.flag : undefined}
