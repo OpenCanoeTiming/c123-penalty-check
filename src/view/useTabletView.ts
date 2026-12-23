@@ -6,7 +6,7 @@
  * checks its gate per `policy.checkOnOwnWrite`.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { WriteRequest } from '@opencanoetiming/c123-contract'
+import type { Attempt, WriteRequest } from '@opencanoetiming/c123-contract'
 import type { Clock } from '../clock/clock'
 import { productionClock } from '../clock/productionClock'
 import { checkFailure, putCheck, removeCheck } from '../commands/checks'
