@@ -95,8 +95,12 @@ export function useTabletView(
   const latest = useRef<StoreState | null>(null)
   /** The store as shown, the server's answers included. */
   const shownRef = useRef<StoreState | null>(null)
-  /** Idempotency-Key of a flag submit not yet answered with success, by row and gate (CONTRACTS §1.5). */
-  const flagKeys = useRef(new Map<string, string>())
+  /**
+   * Idempotency-Key of a flag submit not yet answered with success, by row and gate, with the body it was
+   * made for (CONTRACTS §1.5). A failed submit may still have reached the server, so the key serves only a
+   * retry of the same flag; a different flag on the gate is a new correction and takes a new key.
+   */
+  const flagKeys = useRef(new Map<string, { key: string; body: string }>())
   const policyRef = useRef(policy)
   useEffect(() => {
     policyRef.current = policy
@@ -299,9 +303,11 @@ export function useTabletView(
       const attempt = shownRef.current?.attempts[rowKey]
       if (!attempt) return GONE
       const target = JSON.stringify([rowKey, gate])
-      const key = flagKeys.current.get(target) ?? crypto.randomUUID()
-      flagKeys.current.set(target, key)
       const body = typeof suggestedValue === 'number' ? { gate, comment, suggestedValue } : { gate, comment }
+      const bodyText = JSON.stringify(body)
+      const held = flagKeys.current.get(target)
+      const key = held?.body === bodyText ? held.key : crypto.randomUUID()
+      flagKeys.current.set(target, { key, body: bodyText })
       const result = await raiseFlag(api, attempt.phaseId, attempt.bib, body, key)
       if (!result.ok) return failureText(result.error)
       flagKeys.current.delete(target)
