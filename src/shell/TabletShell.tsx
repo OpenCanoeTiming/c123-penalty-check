@@ -162,7 +162,10 @@ export function TabletShell({
     [selectedRaceId, openFlagDialog]
   )
 
-  const handleFlagDialogClose = useCallback(() => setFlagDialog(null), [])
+  const handleFlagDialogClose = useCallback(() => {
+    if (flagDialog?.target.mode === 'create') actions.abandonFlag(flagDialog.target.rowKey, flagDialog.target.gate)
+    setFlagDialog(null)
+  }, [flagDialog, actions])
 
   const handleFlagDialogSubmit = useCallback(
     async (input: FlagDialogSubmitInput) => {

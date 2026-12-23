@@ -180,6 +180,8 @@ export interface TabletActions {
     comment: string,
     suggestedValue?: number | null
   ) => Promise<string | null>
+  /** The flag dialog was closed: a later flag on the gate is a new attempt with a new key. */
+  abandonFlag: (rowKey: string, gate: number) => void
   /** Resolves to null on success, or to the reason to show the operator. */
   resolveFlag: (raceId: string, flagId: string, resolution?: string) => Promise<string | null>
   /** An action on an entry of the corrections list; absent where the entries offer none. */

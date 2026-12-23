@@ -60,6 +60,7 @@ function actions(): TabletActions {
     toggleCheck: vi.fn(),
     verifySection: vi.fn(),
     raiseFlag: vi.fn().mockResolvedValue(null),
+    abandonFlag: vi.fn(),
     resolveFlag: vi.fn().mockResolvedValue(null),
     writeAction: vi.fn(),
   }
