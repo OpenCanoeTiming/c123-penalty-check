@@ -342,6 +342,16 @@ describe('flags', () => {
     expect(cell(hook.result.current.view, BIB1, 3).openFlag).toBeNull()
   })
 
+  it('reports success for a 201 whose flag is of a run the tablet does not present yet, since a 201 is always the judge’s own new flag', async () => {
+    const { hook, server } = mount(RAISED)
+    let result: Promise<string | null> = Promise.resolve('pending')
+    act(() => {
+      result = hook.result.current.actions.raiseFlag(PHASE, BIB1, 3, 'touch on 3?', 2)
+    })
+    await server.calls[0].reply(201, { ...OPEN, run: 2 })
+    expect(await result).toBeNull()
+  })
+
   it('resolves a flag and shows the cell plain on the server’s answer; sends no penalty and no run', async () => {
     const { hook, server } = mount(STALE)
     act(() => {
