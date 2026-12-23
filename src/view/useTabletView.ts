@@ -323,9 +323,10 @@ export function useTabletView(
       const result = await raiseFlag(api, attempt.phaseId, attempt.bib, body, key)
       if (!result.ok) return failureText(result.error)
       flagKeys.current.delete(target)
-      // a repeated key answers with the earlier flag: one resolved or of another run is not this judge's flag
+      // only a repeated key (200) answers with the earlier flag, and one resolved or of another run is not this
+      // judge's flag; a 201 is always the judge's own new flag
       const run = presentedRun(shownRef.current?.attempts[rowKey] ?? attempt)
-      if (result.body.resolution !== undefined || result.body.run !== run) return EARLIER_FLAG
+      if (result.status === 200 && (result.body.resolution !== undefined || result.body.run !== run)) return EARLIER_FLAG
       answer((a) => answerFlag(a, result.body))
       return null
     },
