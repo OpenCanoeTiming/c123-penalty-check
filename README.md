@@ -6,7 +6,7 @@ A tablet app for checking and correcting gate penalties at canoe slalom races ti
 |:---------:|:----------:|
 | ![Dark](docs/screenshots/23-verification-states-dark.png) | ![Light](docs/screenshots/23-verification-states-light.png) |
 
-> **Status: work in progress.** `main` is the app rebuilt on the server's on-site contract and has not been released yet; it needs the server from c123-server `main`. Venues use the previous, race-proven line (tag [`legacy-2026`](https://github.com/OpenCanoeTiming/c123-penalty-check/tree/legacy-2026) = v1.5.2, branch `legacy/2026`; the releases up to v1.6.0 are all of that line) until the new line is released for the spring 2027 season. Progress: [milestones](https://github.com/OpenCanoeTiming/c123-penalty-check/milestones). Contract: [c123-server `docs/arch`](https://github.com/OpenCanoeTiming/c123-server/tree/main/docs/arch).
+> **Compatibility:** this release works with [c123-server](https://github.com/OpenCanoeTiming/c123-server) 2.x and speaks the on-site contract of the package `@opencanoetiming/c123-contract` 0.6.0 ([c123-server `docs/arch`](https://github.com/OpenCanoeTiming/c123-server/tree/main/docs/arch)). The previous line, for the legacy c123-server releases (releases up to v1.6.0, tag [`legacy-2026`](https://github.com/OpenCanoeTiming/c123-penalty-check/tree/legacy-2026) = v1.5.2), is the branch [`legacy/2026`](https://github.com/OpenCanoeTiming/c123-penalty-check/tree/legacy/2026).
 
 ## How it fits with the other projects
 
