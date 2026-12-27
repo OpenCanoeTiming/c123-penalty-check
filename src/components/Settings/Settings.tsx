@@ -17,7 +17,14 @@ import type { GateGroup, ResultsSortOption } from '../../types/ui'
 import { RESULTS_SORT_LABELS } from '../../types/ui'
 import type { Settings as SettingsType, ThemeMode } from '../../hooks/useSettings'
 import { useClock } from '../../clock/clockContext'
-import { discoverC123Server, normalizeServerUrl, getWebSocketUrl } from '../../services/discovery-client'
+import {
+  discoverC123Server,
+  isServerAlive,
+  normalizeServerUrl,
+  getWebSocketUrl,
+  PROBE_TIMEOUT,
+} from '../../services/discovery-client'
+import { wsToHttpUrl } from '../../services/serverConfig'
 import './Settings.css'
 
 export interface SettingsProps {
@@ -61,6 +68,8 @@ export function Settings({
   const [urlError, setUrlError] = useState<string | null>(null)
   const clock = useClock()
   const [isTesting, setIsTesting] = useState(false)
+  // Outcome of the last probe of the typed address; null once the address changes.
+  const [testResult, setTestResult] = useState<'connected' | 'error' | null>(null)
   const [isScanning, setIsScanning] = useState(false)
   const scanAbortRef = useRef(false)
 
@@ -121,6 +130,7 @@ export function Settings({
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const newUrl = e.target.value
       setLocalServerUrl(newUrl)
+      setTestResult(null)
       setUrlError(validateUrl(newUrl))
     },
     [validateUrl]
@@ -135,6 +145,7 @@ export function Settings({
     const wsUrl = normalizeToWsUrl(serverUrl)
     onSettingsChange({ serverUrl: wsUrl })
     setLocalServerUrl(null)
+    setTestResult(null)
   }, [serverUrl, validateUrl, normalizeToWsUrl, onSettingsChange])
 
   const handleScanNetwork = useCallback(async () => {
@@ -146,6 +157,7 @@ export function Settings({
       if (result) {
         const wsUrl = getWebSocketUrl(result)
         setLocalServerUrl(wsUrl)
+        setTestResult(null)
         setUrlError(null)
       } else {
         setUrlError('No server found on the network')
@@ -159,24 +171,28 @@ export function Settings({
     }
   }, [clock])
 
-  const handleTestConnection = useCallback(() => {
+  // Probes the typed address itself: the live connection says nothing about it.
+  const handleTestConnection = useCallback(async () => {
     const error = validateUrl(serverUrl)
     if (error) {
       setUrlError(error)
       return
     }
     setIsTesting(true)
+    setTestResult(null)
     onTestConnection(serverUrl)
-    // Reset testing state after a delay
-    clock.setTimeout(() => setIsTesting(false), 2000)
-  }, [serverUrl, validateUrl, onTestConnection, clock])
+    const alive = await isServerAlive(clock, wsToHttpUrl(normalizeToWsUrl(serverUrl)), PROBE_TIMEOUT)
+    if (scanAbortRef.current) return
+    setTestResult(alive ? 'connected' : 'error')
+    setIsTesting(false)
+  }, [serverUrl, validateUrl, normalizeToWsUrl, onTestConnection, clock])
 
   // Connection status badge
   const getConnectionBadge = () => {
     if (isTesting) {
       return <Badge tone="warning">Testing...</Badge>
     }
-    switch (connectionState) {
+    switch (testResult ?? connectionState) {
       case 'connected':
         return <Badge tone="success">Connected</Badge>
       case 'connecting':
