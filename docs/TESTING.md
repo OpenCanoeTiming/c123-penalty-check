@@ -52,12 +52,16 @@ npm run test:e2e                          # all specs; starts the dev server on 
 npx playwright test e2e.spec.ts
 ```
 
+The two local-only specs run with `npm run test:e2e` and are not part of CI.
+
 | File | Description |
 |------|-------------|
 | `tests/e2e.spec.ts` | core flow on a fixture (status, settings, layout, accessibility) |
 | `tests/reduced-motion.spec.ts` | compositor-driven animation stays behind `prefers-reduced-motion` |
 | `tests/screenshots-static.spec.ts` | states without data (no server) |
 | `tests/screenshots-with-data.spec.ts` | race-data states from fixtures, asserted in the DOM and compared to baselines |
+| `tests/section-handle-glyph.spec.ts` | the section handle never paints over the penalty digit; renders the real grid from `grid-harness.html`; local only |
+| `tests/test-grid.spec.ts` | scroll behaviour of a static mock of the grid (`test-grid.html`, not the app); local only |
 
 CI runs the first four with `--ignore-snapshots`: the baselines are kept locally
 (`npx playwright test screenshots-with-data.spec.ts --update-snapshots`). The data specs assert their

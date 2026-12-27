@@ -1,300 +1,169 @@
-# Configuration Examples
+# Configuration
 
-This document provides configuration examples for various deployment scenarios.
-
----
-
-## Overview
-
-The tablet keeps its own settings in **localStorage**. Checks and flags are not among them: they live on the server and reach every tablet.
-
-| Setting Type | Storage Key | Scope |
-|--------------|-------------|-------|
-| App settings | `c123-penalty-check-settings` | Global |
-| Gate groups | `c123-penalty-check-gate-groups-{raceId}` | Per race |
-| Selected race | `c123-penalty-check-selected-race` | Global |
-| Unresolved writes of this tablet | `c123-penalty-check.unresolved-writes` | Global |
-
---------------|-------------|-------|
-| App settings | `c123-penalty-check-settings` | Global |
-| Gate groups | `c123-penalty-check-gate-groups-{raceId}` | Per race |
-| Checked state | `c123-penalty-check-checked-{raceId}` | Per race |
-| Selected race | `c123-penalty-check-selected-race` | Global |
+What the tablet keeps, how to point it at a server, and setups for a race day. Keys and shortcuts are in
+the [README](../README.md#using-it).
 
 ---
 
-## Server Configuration
+## What the tablet keeps
 
-### Default (localhost)
+The tablet keeps its own settings in the browser's **localStorage**. Checks and flags are not among them:
+they live on the server and reach every tablet.
 
-The app defaults to connecting to c123-server on localhost:
-
-```
-ws://localhost:27123/ws
-```
-
-Open Settings (Ctrl+,) → Server tab to change.
-
-### Network Server
-
-For connecting to c123-server on another machine:
-
-```
-ws://192.168.1.100:27123/ws
-```
-
-Replace `192.168.1.100` with your c123-server's IP address.
-
-### Secure WebSocket (WSS)
-
-If c123-server is behind a reverse proxy with TLS:
-
-```
-wss://timing.example.com/ws
-```
+| What | Storage key |
+|------|-------------|
+| Settings (server address, history, theme, sort order) | `c123-penalty-check-settings` |
+| Gate groups | `c123-penalty-check-gate-groups-{eventId}-{courseId}` (`-{eventId}-race-{raceId}` while the course is not known) |
+| Selected race | `c123-penalty-check-selected-race` |
+| Unresolved corrections of this tablet | `c123-penalty-check.unresolved-writes` |
+| Server found by the network search | `c123-server-url` |
 
 ---
 
-## Display Settings
+## Server address
 
-### Default
+The address is set in Settings (Ctrl+,), Server tab, as `host:port` (for example `192.168.1.100:27123`) or a
+full `ws://host:port/ws` URL. **Save & Reconnect** applies it; the header shows LIVE when the tablet is
+connected.
 
-```json
-{
-  "showFinished": true,
-  "showOnCourse": true,
-  "compactMode": false
-}
-```
+Where the address comes from, in order:
 
-### Penalty Verification Mode
+1. **An address saved in Settings** is used as it is. Nothing else is tried.
+2. **`?server=<host>:<port>`** in the page address, for example `http://<web-server>/?server=192.168.1.100:27123`.
+3. **The last server found** on this tablet.
+4. **A search of the network**, up to 10 s, from the subnet of the web server that serves the app and then
+   common home subnets. What it finds is saved.
 
-For focused verification of finished competitors:
+Steps 2 to 4 run only while no address has been saved: the default `ws://localhost:27123/ws` counts as not
+saved. Once an address is saved, `?server=` is ignored. **Scan Network** in Settings runs the search on
+demand and fills the field; it does not save it.
 
-```json
-{
-  "showFinished": true,
-  "showOnCourse": false,
-  "compactMode": false
-}
-```
+**Test Connection** asks the typed address (`/api/discover`, 3 s) and shows Connected or Error for that
+address, not for the current connection.
 
-### High-Density Mode
+`localhost` means the tablet itself. Use it only in a browser on the laptop that runs c123-server.
 
-For displays with many competitors:
-
-```json
-{
-  "showFinished": true,
-  "showOnCourse": true,
-  "compactMode": true
-}
-```
+Behind a reverse proxy with TLS use `wss://timing.example.com/ws`; the REST calls then follow over HTTPS.
 
 ---
 
-## Gate Groups
+## Display
 
-Gate groups allow segmenting the course for distributed verification by multiple controllers.
-
-### Example: 20-gate course with 3 controllers
-
-**Controller 1 (Gates 1-7):**
-```json
-{
-  "name": "Start section",
-  "gates": [1, 2, 3, 4, 5, 6, 7],
-  "color": "#3b82f6"
-}
-```
-
-**Controller 2 (Gates 8-14):**
-```json
-{
-  "name": "Middle section",
-  "gates": [8, 9, 10, 11, 12, 13, 14],
-  "color": "#10b981"
-}
-```
-
-**Controller 3 (Gates 15-20):**
-```json
-{
-  "name": "Finish section",
-  "gates": [15, 16, 17, 18, 19, 20],
-  "color": "#f59e0b"
-}
-```
-
-### Example: Non-sequential groups
-
-For courses with specific problem areas:
-
-```json
-{
-  "name": "Reverse gates",
-  "gates": [3, 7, 12, 15],
-  "color": "#ef4444"
-}
-```
-
-### Creating Groups via UI
-
-1. Open Settings (Ctrl+,) → Display tab → "Edit Gate Groups"
-2. Click "Add Group"
-3. Enter name, select gates, choose color
-4. Save
-
-### Quick Switching
-
-Use number keys 1-9 to quickly switch between groups, or 0 for all gates.
+Settings, Display tab: the sort order of the grid (start order, bib, results) and the theme (auto, light,
+dark). Nothing else is configurable there.
 
 ---
 
-## Keyboard Shortcuts Reference
+## Gate groups
 
-### Navigation
+Gate groups split the course into sections, so each person checks a part of it. They are kept per event
+and course: both runs on one course share them, and a new course starts without groups of its own. A course
+with sectors gets its sector groups automatically, once.
 
-| Key | Action |
-|-----|--------|
-| ↑ ↓ ← → | Navigate grid cells |
-| Tab | Next row |
-| Shift+Tab | Previous row |
-| Home | First column (gate 1) |
-| End | Last column |
-| Page Up | Jump 5 rows up |
-| Page Down | Jump 5 rows down |
+Settings, Display tab, **Edit Gate Groups**: **+ Add Group** (name, color, gates), **+ From Course Sectors**
+(adds the sector groups that are missing; your own groups stay). Edit and remove are on each group's row.
 
-### Penalty Entry
+Tap a group in the bar above the gate numbers to show only its gates; tap it again to show all.
 
-| Key | Action |
-|-----|--------|
-| 0 | Clear (no penalty) |
-| 2 | Touch (+2 seconds) |
-| 5 | Missed gate (+50 seconds) |
-| Delete/Backspace | Remove penalty |
-| Enter | Confirm pending value |
-| Escape | Cancel pending edit |
+Shift+Space, the section handle and the menu entry "Verify section" check the selected group when it holds
+the gate. Otherwise they use the first group that holds it, so delete overlapping sector groups you do not
+want before relying on a section. In the bar above the gates a gate belongs to the first group that holds it, so an
+overlapping group may get no button of its own.
 
-### Application
-
-| Key | Action |
-|-----|--------|
-| 1-9 | Switch to gate group 1-9 |
-| 0 | Show all gates |
-| Ctrl+, | Open settings |
-| D | Open competitor actions menu |
+Example, a 20-gate course with three people: "Start section" 1-7, "Middle section" 8-14, "Finish section"
+15-20. A group need not be a run of gates; "Reverse gates" 3, 7, 12, 15 is fine.
 
 ---
 
-## Deployment Scenarios
+## Setups
 
-### Scenario 1: Single Station
-
-Standard setup with one tablet.
+### One tablet
 
 ```
-Canoe123 → c123-server → c123-penalty-check (browser)
+Canoe123 -> c123-server -> c123-penalty-check (browser)
 ```
 
-Configuration:
-- Server URL: `ws://localhost:27123/ws`
-- Gate groups: Not needed (verify all gates)
+- Server address: `<server-ip>:27123` (`localhost` only in a browser on the laptop itself).
+- Gate groups: not needed; the tablet shows all gates.
 
-### Scenario 2: Multiple Controllers
-
-Three controllers verifying different course sections.
+### Several people checking sections
 
 ```
-Canoe123 → c123-server → c123-penalty-check (controller 1)
-                       → c123-penalty-check (controller 2)
-                       → c123-penalty-check (controller 3)
+Canoe123 -> c123-server -> c123-penalty-check (person 1)
+                         -> c123-penalty-check (person 2)
+                         -> c123-penalty-check (person 3)
 ```
 
-Configuration per controller:
-- Server URL: `ws://<server-ip>:27123/ws` (same for all)
-- Gate groups: Different section per controller
-- Check progress: shared through the server, every tablet sees every check
+- Server address: the same on every tablet.
+- Gate groups: a different section on each tablet; select it in the bar above the gates.
+- Checks are shared through the server: every tablet sees every check.
 
-### Scenario 3: Chief Judge + Controllers
+### Chief judge and controllers
 
-Chief judge sees everything, controllers see sections.
+The chief judge selects no group and sees all gates; each controller selects the assigned section.
 
-**Chief Judge:**
-- Server URL: `ws://<server-ip>:27123/ws`
-- Gate groups: All gates (no filter)
-- Display: All competitors visible
-
-**Controllers:**
-- Server URL: `ws://<server-ip>:27123/ws`
-- Gate groups: Assigned section only
-- Display: Focused on their section
-
-### Scenario 4: Testing/Demo
+### Testing and demo
 
 Without a server: `npm run dev`, then open `http://localhost:5173/?source=fixture&fixture=slalom-k1m-populated-grid`.
 Commands send nothing there.
 
 Against a replayed recording: start c123-server's dev environment (`node scripts/dev-env.mjs --recording <id>`
-in `../c123-server`, see its `CLAUDE.md`), run `npm run dev` here and enter the printed `<host>:<port>`
-in Settings, Server.
+in `../c123-server`; it needs the private recordings), run `npm run dev` here and enter the printed
+`<host>:<port>` in Settings, Server.
 
 ---
 
 ## Troubleshooting
 
-### "Connection failed"
+### The header does not show LIVE
 
-1. Check c123-server is running
-2. Verify server URL is correct (ws:// not http://)
-3. Check firewall allows port 27123
-4. Try "Test Connection" button in Settings
+1. Check c123-server is running and the laptop is reachable from the tablet.
+2. Check the address in Settings, Server tab (`host:port`, or `ws://`, not `http://`).
+3. Check the firewall allows port 27123.
+4. Press **Test Connection**; it asks the typed address. After **Save & Reconnect**, watch for LIVE in the header.
 
-### A correction is refused
+### A correction does not go through
 
-The tablet tells why, by the server's `error.code` and reason: the run is still open, the boat is a team
-boat, the server has no connection to Canoe123 (retry later). Nothing was sent in that case.
+A row that takes no correction (run still open, team boat) sends nothing; long-press a cell to read why.
+A correction the server refused, or that got no answer, is listed under the indicator in the footer
+(Corrections) with its reason. After "no answer", check the value in the grid before sending again.
 
 ### Settings not saving
 
-1. Check browser localStorage is enabled
-2. Clear localStorage if corrupted: `localStorage.clear()`
-3. Note: Private/incognito mode may not persist
+1. Check the browser's localStorage is enabled; private browsing may not keep it.
+2. If the stored settings are corrupt, remove only that entry: `localStorage.removeItem('c123-penalty-check-settings')`.
+   Do not use `localStorage.clear()`: it also drops this tablet's list of unresolved corrections and all
+   gate groups.
 
-### Gate groups reset
+### Gate groups are missing
 
-Gate groups are scoped per race. When race changes:
-- Groups are loaded from that race's storage
-- New race starts with no custom groups
-- Create groups again or copy from another race
+Groups belong to the event and course. After a new event, or on another course, groups start empty; a
+course with sectors gets its sector groups automatically, or press **+ From Course Sectors**.
 
 ---
 
-## Advanced: Direct localStorage Access
+## Looking at the stored data
 
-For debugging or bulk configuration, access localStorage directly in browser DevTools:
+In the browser's DevTools console:
 
 ```javascript
-// View current settings
+// settings
 JSON.parse(localStorage.getItem('c123-penalty-check-settings'))
 
-// View gate groups for a race
-JSON.parse(localStorage.getItem('c123-penalty-check-gate-groups-K1M_ST_BR1_6'))
+// all gate-group entries of this tablet
+Object.keys(localStorage).filter((k) => k.startsWith('c123-penalty-check-gate-groups'))
 
-// Reset all settings
-localStorage.clear()
-
-// Export settings
-JSON.stringify(localStorage)
-
-// Import settings (caution: overwrites)
-Object.entries(exportedData).forEach(([k, v]) => localStorage.setItem(k, v))
+// copy all of this tablet's data to another browser: run the first line here, paste its result into the second there
+copy(JSON.stringify(localStorage))
+Object.entries(JSON.parse(PASTED_TEXT)).forEach(([k, v]) => localStorage.setItem(k, v))
 ```
+
+The import overwrites keys of the same name. Replace `PASTED_TEXT` with the pasted text in quotes.
 
 ---
 
-## See Also
+## See also
 
-- [README.md](../README.md) - Installation and usage
-- [API.md](./API.md) - API reference
+- [README.md](../README.md) - install, using the app, shortcuts
+- [API.md](./API.md) - what the tablet calls
 - [c123-server documentation](https://github.com/OpenCanoeTiming/c123-server)
