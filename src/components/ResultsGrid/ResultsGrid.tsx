@@ -124,6 +124,11 @@ export function ResultsGrid({
     () => allGateGroups.filter((g) => g.id !== 'all' && g.gates.length > 0),
     [allGateGroups]
   )
+  // The selected group, if it is a real section (never the "all gates" one).
+  const activeSection = useMemo(
+    () => customGroups.find((g) => g.id === activeGateGroup?.id) ?? null,
+    [customGroups, activeGateGroup]
+  )
 
   // Course
   const nrGates = course.gates.length
@@ -302,7 +307,7 @@ export function ResultsGrid({
         // ever populated, it sits first in allGroups and .find() would match
         // it before any real section, verifying the entire course on one
         // press. customGroups already excludes it.
-        onVerifySection?.(row.key, sectionGatesFor(gate, customGroups))
+        onVerifySection?.(row.key, sectionGatesFor(gate, customGroups, activeSection))
         return true
       }
 
@@ -330,6 +335,7 @@ export function ResultsGrid({
       position.column,
       visibleGateIndices,
       customGroups,
+      activeSection,
       numberAt,
       onVerifySection,
       onToggleCheck,
@@ -416,9 +422,9 @@ export function ResultsGrid({
   // handleVerifyKeyDown.
   const handleSectionVerify = useCallback(
     (rowKey: string, gate: number) => {
-      onVerifySection?.(rowKey, sectionGatesFor(gate, customGroups))
+      onVerifySection?.(rowKey, sectionGatesFor(gate, customGroups, activeSection))
     },
-    [onVerifySection, customGroups]
+    [onVerifySection, customGroups, activeSection]
   )
 
   // Multi-tap handler: 1=select, 2=0, 3=2, 4=50
@@ -858,7 +864,7 @@ export function ResultsGrid({
             if (contextMenuKey && contextMenuGate) {
               onVerifySection?.(
                 contextMenuKey,
-                sectionGatesFor(contextMenuGate, customGroups)
+                sectionGatesFor(contextMenuGate, customGroups, activeSection)
               )
             }
           }}
