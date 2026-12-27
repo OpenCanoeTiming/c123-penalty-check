@@ -4,6 +4,9 @@
   "version": "1.6.0",
   "description": "Web application for penalty entry and protocol verification in canoe slalom timing",
   "type": "module",
+  "engines": {
+    "node": "^20.19.0 || ^22.13.0 || >=24"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
@@ -14,7 +17,6 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
-    "test:screenshots": "playwright test screenshots.spec.ts",
     "test:ui": "playwright test --ui",
     "check:race": "node scripts/race-check.mjs"
   },
