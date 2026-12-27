@@ -238,6 +238,22 @@ describe('ResultsGrid section boundary click target', () => {
     ).toBeInTheDocument()
   })
 
+  it('verifies the active group, not the first overlapping one, on Shift+Space and on the handle', () => {
+    // The judge looks at gates 3-4 only; a section verified beyond that would
+    // mark gates as compared that nobody compared.
+    const wide: GateGroup = { id: 'wide', name: 'Wide', gates: [1, 2, 3, 4, 5, 6] }
+    const narrow: GateGroup = { id: 'narrow', name: 'Narrow', gates: [3, 4] }
+    const onVerifySection = vi.fn()
+    renderGrid({ onVerifySection, activeGateGroup: narrow, allGateGroups: [wide, narrow] })
+
+    fireEvent.click(screen.getAllByRole('gridcell')[0])
+    pressKey(' ', { shiftKey: true })
+    expect(onVerifySection).toHaveBeenLastCalledWith('42', [3, 4])
+
+    fireEvent.click(screen.getByTitle('Verify section ending at gate 4'))
+    expect(onVerifySection).toHaveBeenLastCalledWith('42', [3, 4])
+  })
+
   it('does not let a populated "all gates" pseudo-group hijack a real section (M-1)', () => {
     // useGateGroups builds allGroups as [ALL_GATES_GROUP, ...segments,
     // ...custom], with the all-gates group first. Its gates array is empty

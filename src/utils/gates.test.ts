@@ -15,5 +15,18 @@ describe('gates utilities', () => {
     it('falls back to a single-gate section when no groups are defined at all (Rule 1)', () => {
       expect(sectionGatesFor(5, [])).toEqual([5])
     })
+
+    it('prefers the active group when it holds the gate, so overlapping groups verify what the judge sees', () => {
+      const wide = { id: 'wide', name: 'Wide', gates: [1, 2, 3, 4, 5, 6] }
+      const narrow = { id: 'narrow', name: 'Narrow', gates: [3, 4] }
+      expect(sectionGatesFor(3, [wide, narrow], narrow)).toEqual([3, 4])
+    })
+
+    it('keeps the first-group rule when the active group does not hold the gate', () => {
+      const wide = { id: 'wide', name: 'Wide', gates: [1, 2, 3, 4, 5, 6] }
+      const narrow = { id: 'narrow', name: 'Narrow', gates: [3, 4] }
+      expect(sectionGatesFor(5, [wide, narrow], narrow)).toEqual([1, 2, 3, 4, 5, 6])
+      expect(sectionGatesFor(3, [wide, narrow], null)).toEqual([1, 2, 3, 4, 5, 6])
+    })
   })
 })
