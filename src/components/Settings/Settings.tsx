@@ -24,7 +24,6 @@ import {
   getWebSocketUrl,
   PROBE_TIMEOUT,
 } from '../../services/discovery-client'
-import { wsToHttpUrl } from '../../services/serverConfig'
 import './Settings.css'
 
 export interface SettingsProps {
@@ -181,11 +180,15 @@ export function Settings({
     setIsTesting(true)
     setTestResult(null)
     onTestConnection(serverUrl)
-    const alive = await isServerAlive(clock, wsToHttpUrl(normalizeToWsUrl(serverUrl)), PROBE_TIMEOUT)
+    // ws://host:port/ws and a bare host both end up as the server's HTTP base.
+    const httpUrl = normalizeServerUrl(
+      serverUrl.trim().replace(/^ws(s?):\/\//, 'http$1://').replace(/\/ws\/?$/, '')
+    )
+    const alive = await isServerAlive(clock, httpUrl, PROBE_TIMEOUT)
     if (scanAbortRef.current) return
     setTestResult(alive ? 'connected' : 'error')
     setIsTesting(false)
-  }, [serverUrl, validateUrl, normalizeToWsUrl, onTestConnection, clock])
+  }, [serverUrl, validateUrl, onTestConnection, clock])
 
   // Connection status badge
   const getConnectionBadge = () => {
