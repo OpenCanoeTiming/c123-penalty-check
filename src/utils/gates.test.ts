@@ -35,16 +35,18 @@ describe('gates utilities', () => {
     const s2 = { id: 's2', name: 'S2', gates: [8, 9, 10, 11, 12, 13, 14] }
     const own = { id: 'own', name: 'Own', gates: [5, 6, 7, 8, 9, 10] }
 
-    it('takes the group that ends at the gate, not a selected group that merely holds it', () => {
-      expect(sectionEndingAt(7, [s1, s2, own], own)).toEqual(s1.gates)
+    it('takes the group that ends at the gate, not one that merely holds it', () => {
+      expect(sectionEndingAt(7, [s1, s2, own])).toEqual(s1.gates)
     })
 
-    it('takes the selected group when it ends at the gate', () => {
-      expect(sectionEndingAt(10, [s1, s2, own], own)).toEqual(own.gates)
+    it('takes the first listed group when two end at the same gate', () => {
+      const tail = { id: 'tail', name: 'Tail', gates: [12, 13, 14] }
+      expect(sectionEndingAt(14, [s1, s2, tail])).toEqual(s2.gates)
+      expect(sectionEndingAt(14, [s1, tail, s2])).toEqual(tail.gates)
     })
 
     it('falls back to a single-gate section when no group ends at the gate', () => {
-      expect(sectionEndingAt(3, [s1, s2], null)).toEqual([3])
+      expect(sectionEndingAt(3, [s1, s2])).toEqual([3])
     })
   })
 })

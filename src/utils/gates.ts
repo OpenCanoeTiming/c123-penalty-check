@@ -26,18 +26,13 @@ export function sectionGatesFor(
 }
 
 /**
- * Gates covered by the section a section handle stands on: the group that
- * ENDS at `gate`. The handle sits at the end of one section, so it never
- * verifies more than that, whatever group is selected; where the selected
- * group ends at the gate it is the one taken.
+ * Gates covered by the section a section handle stands on: the first listed
+ * group that ENDS at `gate`, or the gate alone when none does. The handle sits
+ * at the end of one section, so it never verifies more than that.
  */
-export function sectionEndingAt(
-  gate: number,
-  allGateGroups: GateGroup[],
-  activeGroup: GateGroup | null = null
-): number[] {
-  const endsHere = (g: GateGroup) => g.gates.length > 0 && Math.max(...g.gates) === gate
-  if (activeGroup && endsHere(activeGroup)) return activeGroup.gates
-  const group = allGateGroups.find(endsHere)
+export function sectionEndingAt(gate: number, allGateGroups: GateGroup[]): number[] {
+  const group = allGateGroups.find(
+    (g) => g.gates.length > 0 && Math.max(...g.gates) === gate
+  )
   return group ? group.gates : [gate]
 }
