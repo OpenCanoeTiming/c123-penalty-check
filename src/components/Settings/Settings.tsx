@@ -17,7 +17,13 @@ import type { GateGroup, ResultsSortOption } from '../../types/ui'
 import { RESULTS_SORT_LABELS } from '../../types/ui'
 import type { Settings as SettingsType, ThemeMode } from '../../hooks/useSettings'
 import { useClock } from '../../clock/clockContext'
-import { discoverC123Server, normalizeServerUrl, getWebSocketUrl } from '../../services/discovery-client'
+import {
+  discoverC123Server,
+  discoverAnswer,
+  normalizeServerUrl,
+  getWebSocketUrl,
+  PROBE_TIMEOUT,
+} from '../../services/discovery-client'
 import './Settings.css'
 
 export interface SettingsProps {
@@ -61,11 +67,15 @@ export function Settings({
   const [urlError, setUrlError] = useState<string | null>(null)
   const clock = useClock()
   const [isTesting, setIsTesting] = useState(false)
+  // Outcome of the last probe, with the address it was made for: it counts only while that address is the one in the field.
+  const [testResult, setTestResult] = useState<{ url: string; state: 'connected' | 'error' } | null>(null)
   const [isScanning, setIsScanning] = useState(false)
   const scanAbortRef = useRef(false)
 
   // Abort scan on unmount
   useEffect(() => {
+    // StrictMode mounts, unmounts and mounts again: the flag must be down once mounted
+    scanAbortRef.current = false
     return () => {
       scanAbortRef.current = true
     }
@@ -135,6 +145,7 @@ export function Settings({
     const wsUrl = normalizeToWsUrl(serverUrl)
     onSettingsChange({ serverUrl: wsUrl })
     setLocalServerUrl(null)
+    setTestResult(null)
   }, [serverUrl, validateUrl, normalizeToWsUrl, onSettingsChange])
 
   const handleScanNetwork = useCallback(async () => {
@@ -159,24 +170,47 @@ export function Settings({
     }
   }, [clock])
 
-  const handleTestConnection = useCallback(() => {
+  // Probes the typed address itself: the live connection says nothing about it.
+  const handleTestConnection = useCallback(async () => {
     const error = validateUrl(serverUrl)
     if (error) {
       setUrlError(error)
       return
     }
     setIsTesting(true)
+    setTestResult(null)
     onTestConnection(serverUrl)
-    // Reset testing state after a delay
-    clock.setTimeout(() => setIsTesting(false), 2000)
+    // ws://host:port/ws and a bare host both end up as the server's HTTP base.
+    // A ws:// address is probed as typed: the saved one is not given a port either.
+    const typed = serverUrl.trim()
+    const httpUrl = /^wss?:\/\//.test(typed)
+      ? typed.replace(/^ws(s?):\/\//, 'http$1://').replace(/\/ws\/?$/, '')
+      : normalizeServerUrl(typed)
+    const answer = await discoverAnswer(clock, httpUrl, PROBE_TIMEOUT)
+    if (scanAbortRef.current) return
+    // This app speaks the 2.x API: a server of the legacy line answers discover but cannot be used.
+    const major = Number.parseInt(answer?.version ?? '', 10)
+    const usable = answer !== null && !(major < 2)
+    setTestResult({ url: serverUrl, state: usable ? 'connected' : 'error' })
+    setIsTesting(false)
   }, [serverUrl, validateUrl, onTestConnection, clock])
+
+  const holdsAddressInUse =
+    localServerUrl === null || (!validateUrl(serverUrl) && normalizeToWsUrl(serverUrl) === settings.serverUrl)
 
   // Connection status badge
   const getConnectionBadge = () => {
     if (isTesting) {
       return <Badge tone="warning">Testing...</Badge>
     }
-    switch (connectionState) {
+    // The live state is the state of the address in use: it shows only while the field holds that address.
+    // Any other address shows its own test result, or the neutral state.
+    const shown = holdsAddressInUse
+      ? connectionState
+      : testResult?.url === serverUrl
+        ? testResult.state
+        : 'disconnected'
+    switch (shown) {
       case 'connected':
         return <Badge tone="success">Connected</Badge>
       case 'connecting':
