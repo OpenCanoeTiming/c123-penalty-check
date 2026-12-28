@@ -175,25 +175,17 @@ export function getHostingServerIP(): string {
 }
 
 /**
- * Get list of subnets to scan, ordered by likelihood.
+ * Get the subnets to scan: the page's own /24 only.
  *
- * Starts with the hosting server's subnet, then adds common LAN subnets.
+ * A connect that nobody answers stays open in the browser until the system gives up, and enough
+ * of them stop every other HTTP request of the browser, the app's own reads included. Guessed
+ * subnets are routed away and dropped silently, so they are not scanned; a page opened by a
+ * host name has no subnet to scan. Such a server is given by `?server=` or in Settings.
  */
 export function getSubnetsToScan(): string[] {
-  const hostIP = getHostingServerIP()
-  const hostSubnet = hostIP.split('.').slice(0, 3).join('.')
-
-  const subnets = [hostSubnet]
-
-  // Add common subnets if not already included
-  const commonSubnets = ['192.168.1', '192.168.0', '10.0.0', '172.16.0']
-  for (const subnet of commonSubnets) {
-    if (!subnets.includes(subnet)) {
-      subnets.push(subnet)
-    }
-  }
-
-  return subnets
+  const hostname = location.hostname
+  if (hostname !== 'localhost' && !isIPAddress(hostname)) return []
+  return [getHostingServerIP().split('.').slice(0, 3).join('.')]
 }
 
 // =============================================================================

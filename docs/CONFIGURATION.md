@@ -31,8 +31,9 @@ Where the address comes from, in order:
 1. **An address saved in Settings** is used as it is. Nothing else is tried.
 2. **`?server=<host>:<port>`** in the page address, for example `http://<web-server>/?server=192.168.1.100:27123`.
 3. **The last server found** on this tablet.
-4. **A search of the network**, up to 10 s, from the subnet of the web server that serves the app and then
-   common home subnets. What it finds is saved.
+4. **A search of the network**, up to 10 s, of the subnet of the web server that serves the app, when the
+   page was opened by an IP address. A page opened by a host name searches nothing, so give the address in
+   Settings or `?server=`. What it finds is saved.
 
 Steps 2 to 4 run only while no address has been saved: the default `ws://localhost:27123/ws` counts as not
 saved. Once an address is saved, `?server=` is ignored. **Scan Network** in Settings runs the search on
