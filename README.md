@@ -6,7 +6,7 @@ A tablet app for checking and correcting gate penalties at canoe slalom races ti
 |:---------:|:----------:|
 | ![Dark](docs/screenshots/23-verification-states-dark.png) | ![Light](docs/screenshots/23-verification-states-light.png) |
 
-> **Compatibility:** this release works with [c123-server](https://github.com/OpenCanoeTiming/c123-server) 2.x and speaks the on-site contract of the package `@opencanoetiming/c123-contract` 0.6.0 ([c123-server `docs/arch`](https://github.com/OpenCanoeTiming/c123-server/tree/main/docs/arch)). The previous line, for the legacy c123-server releases (releases up to v1.6.0, tag [`legacy-2026`](https://github.com/OpenCanoeTiming/c123-penalty-check/tree/legacy-2026) = v1.5.2), is the branch [`legacy/2026`](https://github.com/OpenCanoeTiming/c123-penalty-check/tree/legacy/2026).
+> **Versions:** c123-penalty-check 2.x works with [c123-server](https://github.com/OpenCanoeTiming/c123-server) 2.x and speaks the on-site contract of the package `@opencanoetiming/c123-contract` 0.6.0 ([c123-server `docs/arch`](https://github.com/OpenCanoeTiming/c123-server/tree/main/docs/arch)). It does not work with the legacy server. The legacy line (penalty-check up to 1.6.0, tag `v1.6.0`, with c123-server 0.12.x) continues on the branch [`legacy/2026`](https://github.com/OpenCanoeTiming/c123-penalty-check/tree/legacy/2026), tag [`legacy-2026`](https://github.com/OpenCanoeTiming/c123-penalty-check/tree/legacy-2026), which stand at 1.5.2.
 
 ## How it fits with the other projects
 
@@ -29,9 +29,20 @@ c123-xml-tools           standalone browser tools for Canoe123 XML files
 
 The app reads attempts, gates, results and the on-course set from [c123-server](https://github.com/OpenCanoeTiming/c123-server) (REST, then the `/ws` WebSocket) and shows them; it never interprets them. Its one write to the timing data is a penalty of 0, 2 or 50, or a clear of the gate (`null`), on a finished, closed run. Checks and flags are kept by the server, so every tablet sees the same state. Details: [docs/API.md](docs/API.md).
 
+## Install
+
+The c123-server installer does not install this app. Each release carries a ready zip of static files:
+
+1. Download `c123-penalty-check-vX.Y.Z.zip` from the [Releases](https://github.com/OpenCanoeTiming/c123-penalty-check/releases) page (a 2.x release for c123-server 2.x).
+2. Unpack it.
+3. Serve the unpacked folder with any static web server on the venue network. The app needs no server of its own and no build.
+4. Open the address of that web server on the tablet, with the address of c123-server added once: `http://<web-server>/?server=<laptop>:27123`, where `<laptop>` is the machine that runs c123-server. The app remembers it. Later changes: Settings (Ctrl+,), Server tab.
+
+Without `?server=`, the app searches the network for c123-server (up to 10 s) and keeps what it finds. `?server=` is read only while no address has been saved on that tablet.
+
 ## Development
 
-Needs Node.js 20 or newer. `npm install` needs `NODE_AUTH_TOKEN` (a token with `read:packages`) for the packages on GitHub Packages.
+Needs Node.js 20.19 or newer (22.13 or newer on 22). `npm install` needs `NODE_AUTH_TOKEN` (a token with `read:packages`) for the packages on GitHub Packages.
 
 ```bash
 npm install
@@ -40,7 +51,7 @@ npm run dev
 
 The app runs at http://localhost:5173.
 
-**With c123-server.** In c123-server, `node scripts/dev-env.mjs --recording <id> [--speed N]` replays a recording and starts the on-site process; it prints the server's address. Stop it with `node scripts/dev-env.mjs --down`. Then `npm run dev` here and enter `<host>:<port>` of that address (without `http://`) in Settings, Server.
+**With c123-server.** In c123-server, `node scripts/dev-env.mjs --recording <id> [--speed N]` replays a recording and starts the on-site process; it prints the server's address. It needs the private recordings; without them use the fixture below. Stop it with `node scripts/dev-env.mjs --down`. Then `npm run dev` here and enter `<host>:<port>` of that address (without `http://`) in Settings, Server.
 
 **Without a server.** `http://localhost:5173/?source=fixture&fixture=slalom-k1m-populated-grid` plays a synthetic fixture from `tests/fixtures/synthetic/`; commands send nothing there.
 
@@ -56,18 +67,28 @@ npm run lint
 
 ## Using it
 
-**Settings** (Ctrl+,) are kept in the tablet's browser: the server address (default `ws://localhost:27123/ws`), the theme (auto, light, dark) and the sort order of the grid. **Gate groups** split the course into segments, so one person can check one part of it; they are kept per race. The Settings dialog lists the shortcuts:
+**Races.** The race list shows the event's races; "Only running" narrows it. A Kayak Cross race is not listed. A team boat is shown but read-only: correct it in Canoe123.
+
+**Penalties.** A value is sent to the timing data as soon as it is typed; there is no confirm step and Escape does not take it back. A wrong entry is undone by entering the right value or Delete. `0` is a clean gate, Delete empties the gate (not judged), which is not `0`. Only a finished, closed run takes a correction. Pending, refused and unanswered corrections are listed under the indicator in the footer (Corrections: Send again, Dismiss, Withdraw). For a row that takes no correction (run still open, not finished, team boat), long-press a cell to read why.
+
+**Checking.** A checked gate is shared through the server, so every tablet sees it. A correction you send also marks its gate as checked, and a Delete removes the check.
+
+**Settings** (Ctrl+,) are kept in the tablet's browser: the server address, the theme (auto, light, dark) and the sort order of the grid (start order, bib, results). **Gate groups** split the course into sections, so one person can check one part of it. They belong to the course within the event, so both runs on one course share them, and a course with sectors gets its sector groups automatically (Settings, Display, Edit Gate Groups; "From Course Sectors" adds missing ones). Tap a group in the bar above the gate numbers to show only its gates, tap it again for all. The shortcuts (the Settings dialog lists all but the checking ones):
 
 | Input | Action |
 |-------|--------|
-| `0`, `2`, `5` | Set penalty 0, 2 or 50 in the active cell |
-| Delete / Backspace | Remove the penalty: the gate is empty again, which is not 0 |
+| `0`, `2`, `5` | Set penalty 0, 2 or 50 in the active cell (`5` is sent after 300 ms unless `0` follows) |
+| Delete / Backspace | Empty the gate (not judged, not 0) |
+| Space | Check or uncheck the gate |
+| Shift+Space | Check every gate of the section (the selected group if it holds the gate, else the first group that does); only gates you can see are marked |
+| Section handle | While a group is selected, the only handle, at its last gate: checks exactly that group. With no group selected, a handle ends every group and checks that group; where two groups end at the same gate there is one handle, which checks the first |
 | Arrow keys, Tab, Shift+Tab | Move between cells |
 | Home / End | First / last gate in the row (with Ctrl: first / last row) |
 | Page Up / Page Down | Ten rows up / down |
-| Enter / Escape | Confirm / cancel; Escape also closes a dialog |
+| Escape | Close a dialog or menu |
+| Ctrl+, | Open Settings |
 | Tap 2×, 3×, 4× | Set 0, 2, 50 |
-| Long press or right-click | Open the menu (0, 2, 50, Delete, check, flag) |
+| Long press or right-click | Open the menu (0, 2, 50, Delete, verify gate, verify section, flag) |
 
 More: [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
 
@@ -78,10 +99,8 @@ More: [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
 - [docs/TESTING.md](docs/TESTING.md) - tests
 - [PROJECT.md](PROJECT.md) - why the app exists and how it is designed
 
-## Where this is going
-
-The first release of the new line is meant for the spring 2027 season; venues then move from the legacy releases to it. Later work follows what race days show.
-
 ## License
 
 [MIT](LICENSE)
+
+The release zip also carries `THIRD-PARTY-NOTICES` and the full text of the SIL Open Font License for the bundled fonts (`LICENSES/`).

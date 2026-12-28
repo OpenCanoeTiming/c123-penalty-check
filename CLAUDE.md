@@ -4,17 +4,17 @@
 
 C123 Penalty Check — web application for penalty verification and correction in canoe slalom races timed with Canoe123. Tablet-optimized UI for comparing digital penalties against paper protocols.
 
-**GitHub:** OpenCanoeTiming/c123-penalty-check | **License:** MIT | **Status:** on the on-site contract (M4 of Rebuild 2026/27); venues still run `legacy-2026` (v1.5.2) until the rebuild ships
+**GitHub:** OpenCanoeTiming/c123-penalty-check | **License:** MIT | **Status:** 2.x, on the on-site contract of c123-server 2.x. Legacy (up to 1.6.0, tag `v1.6.0`, with c123-server 0.12.x): branch `legacy/2026`, tag `legacy-2026` (both at 1.5.2)
 
 ---
 
-## Rebuild 2026/27 — read first
+## Design and process — read first
 
-- **Design (normative):** c123-server `main`, `docs/arch/` — start at `README.md` (reading order, implementation sequence); then `CONTRACTS.md`, `DECISIONS/ADR-*`, `TEST-ARCHITECTURE.md`. Point to it, never restate it. A default for a case nobody recorded gets no rule; a maintainer ruling is one row in `docs/arch/RULINGS.md`.
-- **Legacy line:** venues run tag `legacy-2026`; branch `legacy/2026` takes `fix:` commits only. `main` is the rebuild, in place: replaced code is deleted, never kept beside the new.
-- **Releases:** rebuild code reaches no venue. Release Please PRs on `main` stay unmerged during the rebuild (no 1.x release from rebuild code); the rebuild ships as `Release-As: 2.0.0` when M6 Release 1.0 closes (see "Rebuild versioning" below).
+- **Design (normative):** c123-server `main`, `docs/arch/` — start at `README.md` (reading order); then `CONTRACTS.md`, `DECISIONS/ADR-*`, `TEST-ARCHITECTURE.md`. Point to it, never restate it. A default for a case nobody recorded gets no rule; a maintainer ruling is one row in `docs/arch/RULINGS.md`.
+- **Legacy line:** branch `legacy/2026` (tag `legacy-2026`) takes `fix:` commits only. `main` is the 2.x line: replaced code is deleted, never kept beside the new.
+- **Releases:** Release Please owns versions and the CHANGELOG (see "Versioning & Releases"). A release attaches `c123-penalty-check-vX.Y.Z.zip`, the static files of the app.
 - **Target:** the Jarní slalom, early April 2027, slalom only. Everything runs on the new line, the new live included: no shadow run, the legacy line is the fallback. Order of work: server shell → scoreboard → penalty-check → live-mini.
-- **Work items:** one issue each in project "Rebuild 2026/27" (https://github.com/orgs/OpenCanoeTiming/projects/3), milestones M2 Server shell · M3 Scoreboard · M4 Penalty-check · M5 Live · M6 Release 1.0 (Jarní slalom). The milestone `Hardening (after Jarní slalom)` is a parking place: nobody works on it before the race.
+- **Work items:** one issue each; milestones M2 Server shell · M3 Scoreboard · M4 Penalty-check · M5 Live · M6 Release 1.0 (Jarní slalom). The milestone `Hardening (after Jarní slalom)` is a parking place: nobody works on it before the race.
 - **How a change is made:** c123-server `CONTRIBUTING.md`. The failing test is its own commit before the code that passes it; a review blocks only for a defect; no rule or test for a situation nobody recorded. Tiers and the `Clock` rule: `TEST-ARCHITECTURE.md` §3, §5.
 - **Client repos:** definition of done = `CLIENT-OBLIGATIONS.md` Common + "c123-penalty-check". A wrong obligation is fixed in c123-server `docs/arch` (same PR as the cited section, or label `obligations-unchanged`), never by deviating here.
 - **Upstream provenance** stays in the private c123-protocol-docs repo; public repos state behaviour only, never how it was established.
@@ -63,10 +63,9 @@ C123 Penalty Check — web application for penalty verification and correction i
 | **Project overview** | `./PROJECT.md` |
 | **What the tablet calls** | `./docs/API.md` |
 | **Testing** | `./docs/TESTING.md` |
-| **Protocol docs** | `../c123-protocol-docs/` |
-| **Recordings for testing** | `../c123-protocol-docs/recordings/` |
+| **Protocol docs** (private) | `../c123-protocol-docs/` |
+| **Recordings for testing** (private) | `../c123-protocol-docs/recordings/` |
 | **Design system** | `../timing-design-system/` |
-| **Private resources** | `./resources-private/` (read-only, not in git; never quote or name its contents in code, commits, issues or PRs) |
 
 ---
 
@@ -98,7 +97,6 @@ src/
 ├── hooks/  services/  types/  utils/  styles/
 tests/            # Playwright specs on synthetic fixtures (helpers/fixture-page.ts), fixtures/synthetic
 scripts/          # race-check.mjs (tier 4), take-screenshots.mjs
-resources-private/  # not in git
 ```
 
 Guards that fail the suite: the timer rule (ESLint, all of `src/` but `src/clock`), the import rules for
@@ -135,7 +133,7 @@ npm run build
 npm test
 ```
 
-**Against the new server (live path):** in `../c123-server`, `node scripts/dev-env.mjs --recording <id> [--speed N]` starts the recording player and the on-site process on free ports and prints the server's HTTP address; stop it with `node scripts/dev-env.mjs --down`. Run the tablet (`npm run dev`, or `npm run build && npm run preview`) and enter `<host>:<port>` of that address (without `http://`) in Settings → Server. `?source=fixture&fixture=<id>` plays `tests/fixtures/synthetic/<id>.json` instead of a server; commands send nothing there.
+**Against the server (live path; needs the private recordings, without them use the fixture below):** in `../c123-server`, `node scripts/dev-env.mjs --recording <id> [--speed N]` starts the recording player and the on-site process on free ports and prints the server's HTTP address; stop it with `node scripts/dev-env.mjs --down`. Run the tablet (`npm run dev`, or `npm run build && npm run preview`) and enter `<host>:<port>` of that address (without `http://`) in Settings → Server. `?source=fixture&fixture=<id>` plays `tests/fixtures/synthetic/<id>.json` instead of a server; commands send nothing there.
 
 ### Real-race check (`npm run check:race`, tier 4, local)
 
@@ -196,9 +194,9 @@ separate (`npx playwright test <spec> --update-snapshots`, local; CI uses `--ign
 
 ## Workflow
 
-Rebuild rules: see "Rebuild 2026/27 — read first" above. Every change starts with a GitHub issue.
+Rules: see "Design and process — read first" above. Every change starts with a GitHub issue.
 
-### 1. Rozbor (Analysis)
+### 1. Analysis
 - Comment on issue: restate problem, challenge the idea, define scope, identify risks
 - Use `/second-opinion` for non-trivial architectural decisions
 
@@ -283,16 +281,6 @@ This project uses **Release Please** (commit-based) for automatic versioning. **
 4. **PR title should keep the commit prefix** (squash merges — ensure the final merged commit stays conventional).
 5. **Never commit skill state** — `.superpowers/` and `.claude/` are local per-session tool state. Prefer `git add <file>` over `git add -A`. Already added to `.gitignore` in this repo.
 6. **Dependency bumps on `@opencanoetiming/timing-design-system`** are a separate `chore:` commit, not bundled with feature work.
-
-### Rebuild versioning (maintainer decision 2026-10-18)
-
-During the rebuild, the Release Please PR on `main` is left **unmerged**: no 1.x release is cut from rebuild code (any `feat:` on `main` would otherwise propose 1.6.0). When milestone M6 Release 1.0 closes, the rebuild ships as 2.0.0, with this footer on the closing commit:
-
-```
-Release-As: 2.0.0
-```
-
-Venue fixes in the meantime go to `legacy/2026`.
 
 ### Installing packages locally
 
