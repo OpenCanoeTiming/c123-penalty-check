@@ -65,10 +65,12 @@ Settings, Display tab, **Edit Gate Groups**: **+ Add Group** (name, color, gates
 
 Tap a group in the bar above the gate numbers to show only its gates; tap it again to show all.
 
-Shift+Space, the section handle and the menu entry "Verify section" check the selected group when it holds
-the gate. Otherwise they use the first group that holds it, so delete overlapping sector groups you do not
-want before relying on a section. In the bar above the gates a gate belongs to the first group that holds it, so an
-overlapping group may get no button of its own.
+Shift+Space and the menu entry "Verify section" check the selected group when it holds the gate; otherwise
+the first group that holds it. The section handle, at the end of a section, checks the section that ends at its
+gate (the selected group if it ends there). Overlapping groups make this easy to misjudge, so delete the
+overlapping sector groups you do not want before relying on a section. In the bar above the gates a gate
+belongs to the first group that holds it, so a group that overlaps a sector group may get no button of its
+own; edit or remove groups under **Edit Gate Groups**.
 
 Example, a 20-gate course with three people: "Start section" 1-7, "Middle section" 8-14, "Finish section"
 15-20. A group need not be a run of gates; "Reverse gates" 3, 7, 12, 15 is fine.
@@ -95,7 +97,7 @@ Canoe123 -> c123-server -> c123-penalty-check (person 1)
 ```
 
 - Server address: the same on every tablet.
-- Gate groups: a different section on each tablet; select it in the bar above the gates.
+- Gate groups: a different section on each tablet; select it in the bar above the gates (a group that overlaps a sector group may have no button there; see Edit Gate Groups).
 - Checks are shared through the server: every tablet sees every check.
 
 ### Chief judge and controllers
@@ -152,13 +154,7 @@ JSON.parse(localStorage.getItem('c123-penalty-check-settings'))
 
 // all gate-group entries of this tablet
 Object.keys(localStorage).filter((k) => k.startsWith('c123-penalty-check-gate-groups'))
-
-// copy all of this tablet's data to another browser: run the first line here, paste its result into the second there
-copy(JSON.stringify(localStorage))
-Object.entries(JSON.parse(PASTED_TEXT)).forEach(([k, v]) => localStorage.setItem(k, v))
 ```
-
-The import overwrites keys of the same name. Replace `PASTED_TEXT` with the pasted text in quotes.
 
 ---
 

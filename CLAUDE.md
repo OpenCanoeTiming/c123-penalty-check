@@ -4,7 +4,7 @@
 
 C123 Penalty Check — web application for penalty verification and correction in canoe slalom races timed with Canoe123. Tablet-optimized UI for comparing digital penalties against paper protocols.
 
-**GitHub:** OpenCanoeTiming/c123-penalty-check | **License:** MIT | **Status:** 2.x, on the on-site contract of c123-server 2.x. Legacy (up to 1.6.0, with c123-server 0.12.x): branch `legacy/2026`, tag `legacy-2026`
+**GitHub:** OpenCanoeTiming/c123-penalty-check | **License:** MIT | **Status:** 2.x, on the on-site contract of c123-server 2.x. Legacy (up to 1.6.0, tag `v1.6.0`, with c123-server 0.12.x): branch `legacy/2026`, tag `legacy-2026` (both at 1.5.2)
 
 ---
 

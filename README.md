@@ -6,7 +6,7 @@ A tablet app for checking and correcting gate penalties at canoe slalom races ti
 |:---------:|:----------:|
 | ![Dark](docs/screenshots/23-verification-states-dark.png) | ![Light](docs/screenshots/23-verification-states-light.png) |
 
-> **Versions:** c123-penalty-check 2.x works with [c123-server](https://github.com/OpenCanoeTiming/c123-server) 2.x and speaks the on-site contract of the package `@opencanoetiming/c123-contract` 0.6.0 ([c123-server `docs/arch`](https://github.com/OpenCanoeTiming/c123-server/tree/main/docs/arch)). It does not work with the legacy server. The legacy line (penalty-check up to 1.6.0 with c123-server 0.12.x) is the branch [`legacy/2026`](https://github.com/OpenCanoeTiming/c123-penalty-check/tree/legacy/2026), tag [`legacy-2026`](https://github.com/OpenCanoeTiming/c123-penalty-check/tree/legacy-2026).
+> **Versions:** c123-penalty-check 2.x works with [c123-server](https://github.com/OpenCanoeTiming/c123-server) 2.x and speaks the on-site contract of the package `@opencanoetiming/c123-contract` 0.6.0 ([c123-server `docs/arch`](https://github.com/OpenCanoeTiming/c123-server/tree/main/docs/arch)). It does not work with the legacy server. The legacy line (penalty-check up to 1.6.0, tag `v1.6.0`, with c123-server 0.12.x) continues on the branch [`legacy/2026`](https://github.com/OpenCanoeTiming/c123-penalty-check/tree/legacy/2026), tag [`legacy-2026`](https://github.com/OpenCanoeTiming/c123-penalty-check/tree/legacy-2026), which stand at 1.5.2.
 
 ## How it fits with the other projects
 
@@ -80,7 +80,8 @@ npm run lint
 | `0`, `2`, `5` | Set penalty 0, 2 or 50 in the active cell (`5` is sent after 300 ms unless `0` follows) |
 | Delete / Backspace | Empty the gate (not judged, not 0) |
 | Space | Check or uncheck the gate |
-| Shift+Space, or the section handle | Check every gate of the section (the selected group if it holds the gate, else the first group that does) |
+| Shift+Space | Check every gate of the section (the selected group if it holds the gate, else the first group that does) |
+| Section handle | At the end of a section: check the gates of the section that ends there (the selected group if it ends there) |
 | Arrow keys, Tab, Shift+Tab | Move between cells |
 | Home / End | First / last gate in the row (with Ctrl: first / last row) |
 | Page Up / Page Down | Ten rows up / down |
