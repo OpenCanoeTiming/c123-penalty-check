@@ -10,7 +10,7 @@ C123 Penalty Check — web application for penalty verification and correction i
 
 ## Design and process — read first
 
-- **Design (normative):** c123-server `main`, `docs/arch/` — start at `README.md` (reading order, implementation sequence); then `CONTRACTS.md`, `DECISIONS/ADR-*`, `TEST-ARCHITECTURE.md`. Point to it, never restate it. A default for a case nobody recorded gets no rule; a maintainer ruling is one row in `docs/arch/RULINGS.md`.
+- **Design (normative):** c123-server `main`, `docs/arch/` — start at `README.md` (reading order); then `CONTRACTS.md`, `DECISIONS/ADR-*`, `TEST-ARCHITECTURE.md`. Point to it, never restate it. A default for a case nobody recorded gets no rule; a maintainer ruling is one row in `docs/arch/RULINGS.md`.
 - **Legacy line:** branch `legacy/2026` (tag `legacy-2026`) takes `fix:` commits only. `main` is the 2.x line: replaced code is deleted, never kept beside the new.
 - **Releases:** Release Please owns versions and the CHANGELOG (see "Versioning & Releases"). A release attaches `c123-penalty-check-vX.Y.Z.zip`, the static files of the app.
 - **Target:** the Jarní slalom, early April 2027, slalom only. Everything runs on the new line, the new live included: no shadow run, the legacy line is the fallback. Order of work: server shell → scoreboard → penalty-check → live-mini.

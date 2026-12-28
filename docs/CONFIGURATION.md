@@ -38,10 +38,10 @@ Steps 2 to 4 run only while no address has been saved: the default `ws://localho
 saved. Once an address is saved, `?server=` is ignored. **Scan Network** in Settings runs the search on
 demand and fills the field; it does not save it.
 
-**Test Connection** asks the typed address (`/api/discover`, 3 s) and shows Connected or Error for that
-address. The state of the current connection shows only while the field holds the address in use; any other
-address that has not been tested shows Disconnected. A server of the legacy line (version below 2) shows
-Error. After **Save & Reconnect** the badge shows the live state again.
+**Test Connection** asks the typed address (`/api/discover`, 3 s). For an address other than the one in use the
+badge shows Connected or Error. For the address in use it keeps showing the live state. The state of the current connection shows only while the field holds the address in use; any other
+address that has not been tested shows Disconnected. For an address other than the one in use, a server of the
+legacy line (version below 2) shows Error. After **Save & Reconnect** the badge shows the live state again.
 
 `localhost` means the tablet itself. Use it only in a browser on the laptop that runs c123-server.
 
@@ -127,7 +127,7 @@ in `../c123-server`; it needs the private recordings), run `npm run dev` here an
 1. Check c123-server is running and the laptop is reachable from the tablet.
 2. Check the address in Settings, Server tab (`host:port`, or `ws://`, not `http://`).
 3. Check the firewall allows port 27123.
-4. Press **Test Connection**; it asks the typed address. After **Save & Reconnect**, watch for LIVE in the header.
+4. Press **Test Connection** with another address to see whether that server answers (Connected or Error); for the address in use the badge shows the live state, so a saved address that is down or up reads the same as in the header. After **Save & Reconnect**, watch for LIVE in the header.
 
 ### A correction does not go through
 

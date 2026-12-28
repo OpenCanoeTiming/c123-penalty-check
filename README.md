@@ -81,7 +81,7 @@ npm run lint
 | Delete / Backspace | Empty the gate (not judged, not 0) |
 | Space | Check or uncheck the gate |
 | Shift+Space | Check every gate of the section (the selected group if it holds the gate, else the first group that does); only gates you can see are marked |
-| Section handle | While a group is selected, the only handle, at its last gate: checks exactly that group. With no group selected, a handle ends every group and checks that group |
+| Section handle | While a group is selected, the only handle, at its last gate: checks exactly that group. With no group selected, a handle ends every group and checks that group; where two groups end at the same gate there is one handle, which checks the first |
 | Arrow keys, Tab, Shift+Tab | Move between cells |
 | Home / End | First / last gate in the row (with Ctrl: first / last row) |
 | Page Up / Page Down | Ten rows up / down |
@@ -102,3 +102,5 @@ More: [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
 ## License
 
 [MIT](LICENSE)
+
+The release zip also carries `THIRD-PARTY-NOTICES` and the full text of the SIL Open Font License for the bundled fonts (`LICENSES/`).

@@ -27,15 +27,15 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 Inter (SIL Open Font License, Version 1.1)
-  Copyright (c) 2016 The Inter Project Authors
-  https://github.com/rsms/inter
+  Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
+  Licence text: LICENSES/OFL-Inter.txt
 
 JetBrains Mono (SIL Open Font License, Version 1.1)
-  Copyright 2020 The JetBrains Mono Project Authors
-  https://github.com/JetBrains/JetBrainsMono
+  Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
+  Licence text: LICENSES/OFL-JetBrains-Mono.txt
 
-  The full text of the SIL Open Font License, Version 1.1 is at
-  https://openfontlicense.org/open-font-license-official-text/
+  The full text of the SIL Open Font License, Version 1.1 is in the folder LICENSES,
+  which goes with the fonts in the release zip.
 
 ajv (MIT License)
   Copyright (c) 2015-2021 Evgeny Poberezkin

@@ -54,7 +54,7 @@ jobs:
 
       - name: Package dist into zip
         run: |
-          cp LICENSE THIRD-PARTY-NOTICES dist/
+          cp -r LICENSE THIRD-PARTY-NOTICES LICENSES dist/
           cd dist
           zip -r "../c123-penalty-check-${{ needs.release-please.outputs.tag_name }}.zip" .
 
