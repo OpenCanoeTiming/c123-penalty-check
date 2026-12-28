@@ -267,6 +267,26 @@ export async function probeServer(
 // =============================================================================
 
 /**
+ * The /api/discover answer of a C123 Server, or null when the address does not
+ * answer as one. Lets a caller tell the server line apart by its version.
+ */
+export async function discoverAnswer(
+  clock: Clock,
+  url: string,
+  timeout: number = DISCOVERY_TIMEOUT
+): Promise<DiscoverResponse | null> {
+  try {
+    return await fetchWithin(`${url}/api/discover`, timeout, clock, async (response) => {
+      if (!response.ok) return null
+      const data: DiscoverResponse = await response.json()
+      return data.service === 'c123-server' ? data : null
+    })
+  } catch {
+    return null
+  }
+}
+
+/**
  * Check if a server URL is responding.
  */
 export async function isServerAlive(
