@@ -148,11 +148,25 @@ describe('Settings test connection probes the typed address', () => {
 
   afterEach(() => vi.unstubAllGlobals())
 
+  const discoverBody = { service: 'c123-server', version: '2.0.0', port: 27123 }
+  // A 2.x server answers its reads (also with no event configured); the legacy server has no such route and
+  // answers 404 to it, yet reports version 2.0.0 on /api/discover, so the version cannot tell the lines apart.
+  const servesRead = (url: string) => url.endsWith('/api/oncourse')
+  const secondLine = () =>
+    vi.fn(async (url: string) =>
+      servesRead(url)
+        ? { ok: true, json: async () => ({ asOfSeq: 0, attempts: [], featuredByUpstream: null, asOf: null }) }
+        : { ok: true, json: async () => discoverBody }
+    )
+  const legacyLine = () =>
+    vi.fn(async (url: string) =>
+      servesRead(url)
+        ? { ok: false, json: async () => { throw new SyntaxError('Unexpected token < in JSON') } }
+        : { ok: true, json: async () => discoverBody }
+    )
+
   it('asks /api/discover of the typed server and reports its answer, not the old connection', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ service: 'c123-server', version: '2.0.0', port: 27123 }),
-    })
+    const fetchMock = secondLine()
     vi.stubGlobal('fetch', fetchMock)
     renderWithClock('error')
 
@@ -186,11 +200,7 @@ describe('Settings test connection probes the typed address', () => {
     expect(await screen.findByText('Error')).toBeInTheDocument()
   })
 
-  const answering = () =>
-    vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ service: 'c123-server', version: '2.0.0', port: 27123 }),
-    })
+  const answering = secondLine
 
   it('does not show a result for an address nobody tested after a recent server is picked', async () => {
     vi.stubGlobal('fetch', answering())
@@ -208,7 +218,7 @@ describe('Settings test connection probes the typed address', () => {
 
     fireEvent.change(screen.getByLabelText('WebSocket URL'), { target: { value: '10.0.0.8' } })
     await act(async () => {
-      answer({ ok: true, json: async () => ({ service: 'c123-server', version: '2.0.0', port: 27123 }) })
+      answer({ ok: true, json: async () => discoverBody })
     })
     expect(screen.queryByText('Connected')).not.toBeInTheDocument()
   })
@@ -243,12 +253,13 @@ describe('Settings test connection probes the typed address', () => {
   })
 
   it('shows neutral after an edit during the probe, once the answer for the other address arrives', async () => {
-    let answer: (v: unknown) => void = () => {}
-    vi.stubGlobal('fetch', vi.fn(() => new Promise((resolve) => { answer = resolve })))
+    // The test makes two requests; the probe ends when both are answered
+    const answers: ((v: unknown) => void)[] = []
+    vi.stubGlobal('fetch', vi.fn(() => new Promise((resolve) => { answers.push(resolve) })))
     renderWithClock('connected')
     fireEvent.change(screen.getByLabelText('WebSocket URL'), { target: { value: '10.0.0.8' } })
     await act(async () => {
-      answer({ ok: false })
+      answers.forEach((answer) => answer({ ok: false }))
     })
     expect(screen.queryByText('Connected')).not.toBeInTheDocument()
     expect(screen.queryByText('Testing...')).not.toBeInTheDocument()
@@ -287,17 +298,29 @@ describe('Settings test connection probes the typed address', () => {
     expect(screen.getByText('Connected')).toBeInTheDocument()
   })
 
-  it('does not call a legacy server "Connected": it answers discover with a version below 2', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({ service: 'c123-server', version: '0.12.3', port: 27123 }),
-      })
-    )
+  it('does not call a legacy server "Connected": it reports version 2.0.0 but has no read route of the 2.x line', async () => {
+    vi.stubGlobal('fetch', legacyLine())
     renderWithClock('connected')
 
     expect(await screen.findByText('Error')).toBeInTheDocument()
     expect(screen.queryByText('Connected')).not.toBeInTheDocument()
+  })
+
+  it('keeps both probes of the test inside the one probe timeout', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        (url: string, init: RequestInit) =>
+          servesRead(url)
+            ? new Promise((_resolve, reject) => {
+                init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+              })
+            : Promise.resolve({ ok: true, json: async () => discoverBody })
+      )
+    )
+    const clock = renderWithClock('connected')
+
+    await act(async () => clock.advance(3000))
+    expect(await screen.findByText('Error')).toBeInTheDocument()
   })
 })
