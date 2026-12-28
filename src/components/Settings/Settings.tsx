@@ -67,13 +67,15 @@ export function Settings({
   const [urlError, setUrlError] = useState<string | null>(null)
   const clock = useClock()
   const [isTesting, setIsTesting] = useState(false)
-  // Outcome of the last probe of the typed address; null once the address changes.
-  const [testResult, setTestResult] = useState<'connected' | 'error' | null>(null)
+  // Outcome of the last probe, with the address it was made for: it counts only while that address is the one in the field.
+  const [testResult, setTestResult] = useState<{ url: string; state: 'connected' | 'error' } | null>(null)
   const [isScanning, setIsScanning] = useState(false)
   const scanAbortRef = useRef(false)
 
   // Abort scan on unmount
   useEffect(() => {
+    // StrictMode mounts, unmounts and mounts again: the flag must be down once mounted
+    scanAbortRef.current = false
     return () => {
       scanAbortRef.current = true
     }
@@ -129,7 +131,6 @@ export function Settings({
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const newUrl = e.target.value
       setLocalServerUrl(newUrl)
-      setTestResult(null)
       setUrlError(validateUrl(newUrl))
     },
     [validateUrl]
@@ -144,7 +145,6 @@ export function Settings({
     const wsUrl = normalizeToWsUrl(serverUrl)
     onSettingsChange({ serverUrl: wsUrl })
     setLocalServerUrl(null)
-    setTestResult(null)
   }, [serverUrl, validateUrl, normalizeToWsUrl, onSettingsChange])
 
   const handleScanNetwork = useCallback(async () => {
@@ -156,7 +156,6 @@ export function Settings({
       if (result) {
         const wsUrl = getWebSocketUrl(result)
         setLocalServerUrl(wsUrl)
-        setTestResult(null)
         setUrlError(null)
       } else {
         setUrlError('No server found on the network')
@@ -181,12 +180,14 @@ export function Settings({
     setTestResult(null)
     onTestConnection(serverUrl)
     // ws://host:port/ws and a bare host both end up as the server's HTTP base.
-    const httpUrl = normalizeServerUrl(
-      serverUrl.trim().replace(/^ws(s?):\/\//, 'http$1://').replace(/\/ws\/?$/, '')
-    )
+    // A ws:// address is probed as typed: the saved one is not given a port either.
+    const typed = serverUrl.trim()
+    const httpUrl = /^wss?:\/\//.test(typed)
+      ? typed.replace(/^ws(s?):\/\//, 'http$1://').replace(/\/ws\/?$/, '')
+      : normalizeServerUrl(typed)
     const alive = await isServerAlive(clock, httpUrl, PROBE_TIMEOUT)
     if (scanAbortRef.current) return
-    setTestResult(alive ? 'connected' : 'error')
+    setTestResult({ url: serverUrl, state: alive ? 'connected' : 'error' })
     setIsTesting(false)
   }, [serverUrl, validateUrl, onTestConnection, clock])
 
@@ -195,7 +196,7 @@ export function Settings({
     if (isTesting) {
       return <Badge tone="warning">Testing...</Badge>
     }
-    switch (testResult ?? connectionState) {
+    switch (testResult?.url === serverUrl ? testResult.state : connectionState) {
       case 'connected':
         return <Badge tone="success">Connected</Badge>
       case 'connecting':
