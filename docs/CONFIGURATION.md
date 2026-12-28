@@ -129,7 +129,10 @@ in `../c123-server`; it needs the private recordings), run `npm run dev` here an
 1. Check c123-server is running and the laptop is reachable from the tablet.
 2. Check the address in Settings, Server tab (`host:port`, or `ws://`, not `http://`).
 3. Check the firewall allows port 27123.
-4. Press **Test Connection** with another address to see whether that server answers (Connected or Error); for the address in use the badge shows the live state, so a saved address that is down or up reads the same as in the header. After **Save & Reconnect**, watch for LIVE in the header.
+4. Type another address and press **Test Connection**: it shows Connected or Error for that server, while for
+   the address in use the badge only repeats the header. **Scan Network** searches only the subnet of the
+   page's web server (a page on localhost searches only this machine, a page opened by a host name nothing),
+   so type the address then. After **Save & Reconnect**, watch for LIVE in the header.
 
 ### A correction does not go through
 
