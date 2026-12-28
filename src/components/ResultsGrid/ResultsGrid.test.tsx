@@ -254,6 +254,24 @@ describe('ResultsGrid section boundary click target', () => {
     expect(onVerifySection).toHaveBeenLastCalledWith('42', [3, 4])
   })
 
+  it('the handle verifies only the section that ends at its gate, even when another group is selected', () => {
+    // The handle at gate 3 stands at the end of the sector 1-3. With the judge's
+    // own group 2-6 selected, checking 2-6 would mark gates 4-6 as compared
+    // that nobody compared.
+    const s1: GateGroup = { id: 's1', name: 'S1', gates: [1, 2, 3] }
+    const s2: GateGroup = { id: 's2', name: 'S2', gates: [4, 5, 6] }
+    const own: GateGroup = { id: 'own', name: 'Own', gates: [2, 3, 4, 5, 6] }
+    const onVerifySection = vi.fn()
+    renderGrid({ onVerifySection, activeGateGroup: own, allGateGroups: [s1, s2, own] })
+
+    fireEvent.click(screen.getByTitle('Verify section ending at gate 3'))
+    expect(onVerifySection).toHaveBeenLastCalledWith('42', [1, 2, 3])
+
+    // Where the selected group ends, it is the one verified.
+    fireEvent.click(screen.getByTitle('Verify section ending at gate 6'))
+    expect(onVerifySection).toHaveBeenLastCalledWith('42', own.gates)
+  })
+
   it('does not let a populated "all gates" pseudo-group hijack a real section (M-1)', () => {
     // useGateGroups builds allGroups as [ALL_GATES_GROUP, ...segments,
     // ...custom], with the all-gates group first. Its gates array is empty
