@@ -194,7 +194,7 @@ describe('Settings test connection probes the typed address', () => {
 
   it('does not show a result for an address nobody tested after a recent server is picked', async () => {
     vi.stubGlobal('fetch', answering())
-    renderWithClock('error', '10.0.0.7', { ...settings, serverHistory: ['ws://10.0.0.9:27123/ws'] })
+    renderWithClock('connected', '10.0.0.7', { ...settings, serverHistory: ['ws://10.0.0.9:27123/ws'] })
     expect(await screen.findByText('Connected')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'ws://10.0.0.9:27123/ws' }))
@@ -204,7 +204,7 @@ describe('Settings test connection probes the typed address', () => {
   it('does not show the answer of the first address for an address typed during the probe', async () => {
     let answer: (v: unknown) => void = () => {}
     vi.stubGlobal('fetch', vi.fn(() => new Promise((resolve) => { answer = resolve })))
-    renderWithClock('error')
+    renderWithClock('connected')
 
     fireEvent.change(screen.getByLabelText('WebSocket URL'), { target: { value: '10.0.0.8' } })
     await act(async () => {
@@ -228,5 +228,76 @@ describe('Settings test connection probes the typed address', () => {
 
     expect(await screen.findByText('Connected')).toBeInTheDocument()
     expect(screen.queryByText('Testing...')).not.toBeInTheDocument()
+  })
+
+  const failing = () => vi.fn().mockRejectedValue(new TypeError('Failed to fetch'))
+
+  it('shows the neutral state, not the old connection, for a corrected address that was not tested', async () => {
+    vi.stubGlobal('fetch', failing())
+    renderWithClock('connected')
+    expect(await screen.findByText('Error')).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('WebSocket URL'), { target: { value: '10.0.0.8' } })
+    expect(screen.queryByText('Connected')).not.toBeInTheDocument()
+    expect(screen.getByText('Disconnected')).toBeInTheDocument()
+  })
+
+  it('shows neutral after an edit during the probe, once the answer for the other address arrives', async () => {
+    let answer: (v: unknown) => void = () => {}
+    vi.stubGlobal('fetch', vi.fn(() => new Promise((resolve) => { answer = resolve })))
+    renderWithClock('connected')
+    fireEvent.change(screen.getByLabelText('WebSocket URL'), { target: { value: '10.0.0.8' } })
+    await act(async () => {
+      answer({ ok: false })
+    })
+    expect(screen.queryByText('Connected')).not.toBeInTheDocument()
+    expect(screen.queryByText('Testing...')).not.toBeInTheDocument()
+  })
+
+  it('shows neutral after Error when another recent server is picked', async () => {
+    vi.stubGlobal('fetch', failing())
+    renderWithClock('connected', '10.0.0.7', { ...settings, serverHistory: ['ws://10.0.0.9:27123/ws'] })
+    expect(await screen.findByText('Error')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'ws://10.0.0.9:27123/ws' }))
+    expect(screen.queryByText('Connected')).not.toBeInTheDocument()
+  })
+
+  it('shows the live state again after Save & Reconnect', async () => {
+    vi.stubGlobal('fetch', failing())
+    const clock = createFakeClock(0)
+    const props = { onSettingsChange: vi.fn(), onTestConnection: vi.fn(), onClose: vi.fn() }
+    const view = render(
+      <ClockProvider clock={clock}>
+        <Settings {...props} settings={settings} connectionState="connected" />
+      </ClockProvider>
+    )
+    fireEvent.click(screen.getByRole('tab', { name: 'Server' }))
+    fireEvent.change(screen.getByLabelText('WebSocket URL'), { target: { value: 'ws://10.0.0.7:27123/ws' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Test Connection' }))
+    expect(await screen.findByText('Error')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save & Reconnect' }))
+    // The saved address is the one the test was made for: its live state is the answer now
+    view.rerender(
+      <ClockProvider clock={clock}>
+        <Settings {...props} settings={{ ...settings, serverUrl: 'ws://10.0.0.7:27123/ws' }} connectionState="connected" />
+      </ClockProvider>
+    )
+    expect(screen.getByText('Connected')).toBeInTheDocument()
+  })
+
+  it('does not call a legacy server "Connected": it answers discover with a version below 2', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ service: 'c123-server', version: '0.12.3', port: 27123 }),
+      })
+    )
+    renderWithClock('connected')
+
+    expect(await screen.findByText('Error')).toBeInTheDocument()
+    expect(screen.queryByText('Connected')).not.toBeInTheDocument()
   })
 })
