@@ -27,7 +27,7 @@ import type { FlagView, GridCourse, GridRow } from '../../view/tabletView'
 import { useClock } from '../../clock/clockContext'
 import type { TimerHandle } from '../../clock/clock'
 import { useFocusNavigation, useKeyboardInput, useMultiTap } from '../../hooks'
-import { sectionGatesFor } from '../../utils'
+import { sectionGatesFor, sectionEndingAt } from '../../utils'
 import { PenaltyContextMenu } from './PenaltyContextMenu'
 import { PenaltyCell } from './PenaltyCell'
 import styles from './ResultsGrid.module.css'
@@ -417,12 +417,13 @@ export function ResultsGrid({
   }, [hasRows])
 
   // Verify the section a gate ends - the click counterpart to Shift+Space,
-  // bound to the section handle (see sectionEndGates / isSectionEnd).
+  // bound to the section handle: only the section that ends at the gate, not
+  // a wider selected group that merely holds it (see sectionEndGates / isSectionEnd).
   // customGroups, not allGateGroups - see the matching comment in
   // handleVerifyKeyDown.
   const handleSectionVerify = useCallback(
     (rowKey: string, gate: number) => {
-      onVerifySection?.(rowKey, sectionGatesFor(gate, customGroups, activeSection))
+      onVerifySection?.(rowKey, sectionEndingAt(gate, customGroups, activeSection))
     },
     [onVerifySection, customGroups, activeSection]
   )
