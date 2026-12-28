@@ -38,10 +38,11 @@ Steps 2 to 4 run only while no address has been saved: the default `ws://localho
 saved. Once an address is saved, `?server=` is ignored. **Scan Network** in Settings runs the search on
 demand and fills the field; it does not save it.
 
-**Test Connection** asks the typed address (`/api/discover`, 3 s). For an address other than the one in use the
-badge shows Connected or Error. For the address in use it keeps showing the live state. The state of the current connection shows only while the field holds the address in use; any other
-address that has not been tested shows Disconnected. For an address other than the one in use, a server of the
-legacy line (version below 2) shows Error. After **Save & Reconnect** the badge shows the live state again.
+**Test Connection** works within 3 s. For an address other than the one in use it asks `GET /api/discover`
+and `GET /api/oncourse` and shows Connected or Error. A server of the legacy line shows Error too; it
+reports version 2.0.0, so the version is not what decides. For the address in use the badge only repeats the
+live state of the header. An address that was not tested shows Disconnected. After **Save & Reconnect** the
+badge shows the live state again.
 
 `localhost` means the tablet itself. Use it only in a browser on the laptop that runs c123-server.
 
