@@ -19,7 +19,7 @@ import type { Settings as SettingsType, ThemeMode } from '../../hooks/useSetting
 import { useClock } from '../../clock/clockContext'
 import {
   discoverC123Server,
-  isServerAlive,
+  discoverAnswer,
   normalizeServerUrl,
   getWebSocketUrl,
   PROBE_TIMEOUT,
@@ -145,6 +145,7 @@ export function Settings({
     const wsUrl = normalizeToWsUrl(serverUrl)
     onSettingsChange({ serverUrl: wsUrl })
     setLocalServerUrl(null)
+    setTestResult(null)
   }, [serverUrl, validateUrl, normalizeToWsUrl, onSettingsChange])
 
   const handleScanNetwork = useCallback(async () => {
@@ -185,18 +186,31 @@ export function Settings({
     const httpUrl = /^wss?:\/\//.test(typed)
       ? typed.replace(/^ws(s?):\/\//, 'http$1://').replace(/\/ws\/?$/, '')
       : normalizeServerUrl(typed)
-    const alive = await isServerAlive(clock, httpUrl, PROBE_TIMEOUT)
+    const answer = await discoverAnswer(clock, httpUrl, PROBE_TIMEOUT)
     if (scanAbortRef.current) return
-    setTestResult({ url: serverUrl, state: alive ? 'connected' : 'error' })
+    // This app speaks the 2.x API: a server of the legacy line answers discover but cannot be used.
+    const major = Number.parseInt(answer?.version ?? '', 10)
+    const usable = answer !== null && !(major < 2)
+    setTestResult({ url: serverUrl, state: usable ? 'connected' : 'error' })
     setIsTesting(false)
   }, [serverUrl, validateUrl, onTestConnection, clock])
+
+  const holdsAddressInUse =
+    localServerUrl === null || (!validateUrl(serverUrl) && normalizeToWsUrl(serverUrl) === settings.serverUrl)
 
   // Connection status badge
   const getConnectionBadge = () => {
     if (isTesting) {
       return <Badge tone="warning">Testing...</Badge>
     }
-    switch (testResult?.url === serverUrl ? testResult.state : connectionState) {
+    // The live state is the state of the address in use: it shows only while the field holds that address.
+    // Any other address shows its own test result, or the neutral state.
+    const shown = holdsAddressInUse
+      ? connectionState
+      : testResult?.url === serverUrl
+        ? testResult.state
+        : 'disconnected'
+    switch (shown) {
       case 'connected':
         return <Badge tone="success">Connected</Badge>
       case 'connecting':
