@@ -254,22 +254,31 @@ describe('ResultsGrid section boundary click target', () => {
     expect(onVerifySection).toHaveBeenLastCalledWith('42', [3, 4])
   })
 
-  it('the handle verifies only the section that ends at its gate, even when another group is selected', () => {
-    // The handle at gate 3 stands at the end of the sector 1-3. With the judge's
-    // own group 2-6 selected, checking 2-6 would mark gates 4-6 as compared
-    // that nobody compared.
+  it('with a group selected, draws only that group\'s handle and it checks exactly the gates on screen', () => {
+    // Selecting a group hides every other gate. A handle of another group would
+    // check gates the judge cannot see (here 1 and 2 of the sector 1-3).
+    const s1: GateGroup = { id: 's1', name: 'S1', gates: [1, 2, 3] }
+    const s2: GateGroup = { id: 's2', name: 'S2', gates: [4, 5, 6] }
+    const own: GateGroup = { id: 'own', name: 'Own', gates: [3, 4, 5, 6] }
+    const onVerifySection = vi.fn()
+    renderGrid({ onVerifySection, activeGateGroup: own, allGateGroups: [s1, s2, own] })
+
+    expect(screen.getAllByTitle(/verify section/i)).toHaveLength(1)
+    expect(screen.queryByTitle('Verify section ending at gate 3')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByTitle('Verify section ending at gate 6'))
+    expect(onVerifySection).toHaveBeenLastCalledWith('42', own.gates)
+  })
+
+  it('with no group selected, keeps a handle per group and each checks the group that ends there', () => {
     const s1: GateGroup = { id: 's1', name: 'S1', gates: [1, 2, 3] }
     const s2: GateGroup = { id: 's2', name: 'S2', gates: [4, 5, 6] }
     const own: GateGroup = { id: 'own', name: 'Own', gates: [2, 3, 4, 5, 6] }
     const onVerifySection = vi.fn()
-    renderGrid({ onVerifySection, activeGateGroup: own, allGateGroups: [s1, s2, own] })
+    renderGrid({ onVerifySection, activeGateGroup: null, allGateGroups: [s1, s2, own] })
 
     fireEvent.click(screen.getByTitle('Verify section ending at gate 3'))
-    expect(onVerifySection).toHaveBeenLastCalledWith('42', [1, 2, 3])
-
-    // Where the selected group ends, it is the one verified.
-    fireEvent.click(screen.getByTitle('Verify section ending at gate 6'))
-    expect(onVerifySection).toHaveBeenLastCalledWith('42', own.gates)
+    expect(onVerifySection).toHaveBeenLastCalledWith('42', s1.gates)
   })
 
   it('does not let a populated "all gates" pseudo-group hijack a real section (M-1)', () => {
