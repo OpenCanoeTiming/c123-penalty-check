@@ -27,7 +27,7 @@ import type { FlagView, GridCourse, GridRow } from '../../view/tabletView'
 import { useClock } from '../../clock/clockContext'
 import type { TimerHandle } from '../../clock/clock'
 import { useFocusNavigation, useKeyboardInput, useMultiTap } from '../../hooks'
-import { sectionGatesFor } from '../../utils'
+import { sectionGatesFor, sectionEndingAt } from '../../utils'
 import { PenaltyContextMenu } from './PenaltyContextMenu'
 import { PenaltyCell } from './PenaltyCell'
 import styles from './ResultsGrid.module.css'
@@ -124,6 +124,11 @@ export function ResultsGrid({
     () => allGateGroups.filter((g) => g.id !== 'all' && g.gates.length > 0),
     [allGateGroups]
   )
+  // The selected group, if it is a real section (never the "all gates" one).
+  const activeSection = useMemo(
+    () => customGroups.find((g) => g.id === activeGateGroup?.id) ?? null,
+    [customGroups, activeGateGroup]
+  )
 
   // Course
   const nrGates = course.gates.length
@@ -175,12 +180,14 @@ export function ResultsGrid({
   // group is shown). A section-verify handle has to exist for those cases
   // too - the last group in an unfiltered view, and every gate in a filtered
   // single-group view - or the click route to that section vanishes.
+  // While a group is selected only that group's handle is drawn: the other
+  // gates are hidden, and a handle must never check gates the judge cannot see.
   const sectionEndGates = useMemo(() => {
     const ends = new Set<number>()
     if (customGroups.length === 0) return ends
 
     const visibleGateSet = new Set(visibleGateIndices.map(numberAt))
-    for (const group of customGroups) {
+    for (const group of activeSection ? [activeSection] : customGroups) {
       if (group.gates.length === 0) continue
       const lastGate = Math.max(...group.gates)
       if (visibleGateSet.has(lastGate)) {
@@ -188,7 +195,7 @@ export function ResultsGrid({
       }
     }
     return ends
-  }, [visibleGateIndices, customGroups, numberAt])
+  }, [visibleGateIndices, customGroups, activeSection, numberAt])
 
   // Focus navigation
   const {
@@ -302,7 +309,7 @@ export function ResultsGrid({
         // ever populated, it sits first in allGroups and .find() would match
         // it before any real section, verifying the entire course on one
         // press. customGroups already excludes it.
-        onVerifySection?.(row.key, sectionGatesFor(gate, customGroups))
+        onVerifySection?.(row.key, sectionGatesFor(gate, customGroups, activeSection))
         return true
       }
 
@@ -330,6 +337,7 @@ export function ResultsGrid({
       position.column,
       visibleGateIndices,
       customGroups,
+      activeSection,
       numberAt,
       onVerifySection,
       onToggleCheck,
@@ -411,14 +419,19 @@ export function ResultsGrid({
   }, [hasRows])
 
   // Verify the section a gate ends - the click counterpart to Shift+Space,
-  // bound to the section handle (see sectionEndGates / isSectionEnd).
+  // bound to the section handle: the selected group when there is one (its
+  // handle is the only one drawn), otherwise the section that ends at the gate
+  // (see sectionEndGates / isSectionEnd).
   // customGroups, not allGateGroups - see the matching comment in
   // handleVerifyKeyDown.
   const handleSectionVerify = useCallback(
     (rowKey: string, gate: number) => {
-      onVerifySection?.(rowKey, sectionGatesFor(gate, customGroups))
+      onVerifySection?.(
+        rowKey,
+        activeSection ? activeSection.gates : sectionEndingAt(gate, customGroups)
+      )
     },
-    [onVerifySection, customGroups]
+    [onVerifySection, customGroups, activeSection]
   )
 
   // Multi-tap handler: 1=select, 2=0, 3=2, 4=50
@@ -858,7 +871,7 @@ export function ResultsGrid({
             if (contextMenuKey && contextMenuGate) {
               onVerifySection?.(
                 contextMenuKey,
-                sectionGatesFor(contextMenuGate, customGroups)
+                sectionGatesFor(contextMenuGate, customGroups, activeSection)
               )
             }
           }}

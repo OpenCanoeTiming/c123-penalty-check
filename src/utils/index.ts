@@ -2,4 +2,4 @@
  * Utility exports
  */
 
-export { sectionGatesFor } from './gates'
+export { sectionGatesFor, sectionEndingAt } from './gates'
