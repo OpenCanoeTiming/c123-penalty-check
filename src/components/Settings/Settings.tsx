@@ -20,6 +20,7 @@ import { useClock } from '../../clock/clockContext'
 import {
   discoverC123Server,
   discoverAnswer,
+  servesSecondLine,
   normalizeServerUrl,
   getWebSocketUrl,
   PROBE_TIMEOUT,
@@ -186,11 +187,14 @@ export function Settings({
     const httpUrl = /^wss?:\/\//.test(typed)
       ? typed.replace(/^ws(s?):\/\//, 'http$1://').replace(/\/ws\/?$/, '')
       : normalizeServerUrl(typed)
-    const answer = await discoverAnswer(clock, httpUrl, PROBE_TIMEOUT)
-    if (scanAbortRef.current) return
+    // Both probes run at once, so the test stays within one probe timeout.
     // This app speaks the 2.x API: a server of the legacy line answers discover but cannot be used.
-    const major = Number.parseInt(answer?.version ?? '', 10)
-    const usable = answer !== null && !(major < 2)
+    const [answer, secondLine] = await Promise.all([
+      discoverAnswer(clock, httpUrl, PROBE_TIMEOUT),
+      servesSecondLine(clock, httpUrl, PROBE_TIMEOUT),
+    ])
+    if (scanAbortRef.current) return
+    const usable = answer !== null && secondLine
     setTestResult({ url: serverUrl, state: usable ? 'connected' : 'error' })
     setIsTesting(false)
   }, [serverUrl, validateUrl, onTestConnection, clock])

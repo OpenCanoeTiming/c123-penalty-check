@@ -268,7 +268,7 @@ export async function probeServer(
 
 /**
  * The /api/discover answer of a C123 Server, or null when the address does not
- * answer as one. Lets a caller tell the server line apart by its version.
+ * answer as one.
  */
 export async function discoverAnswer(
   clock: Clock,
@@ -283,6 +283,27 @@ export async function discoverAnswer(
     })
   } catch {
     return null
+  }
+}
+
+/**
+ * Whether the server answers the on-course read of the 2.x line. The legacy server also reports version 2.0.0 on
+ * /api/discover, so the version cannot tell the lines apart; it has no such route and answers 404. The 2.x server
+ * answers it with the sequence number of its state, also when no event is configured.
+ */
+export async function servesSecondLine(
+  clock: Clock,
+  url: string,
+  timeout: number = DISCOVERY_TIMEOUT
+): Promise<boolean> {
+  try {
+    return await fetchWithin(`${url}/api/oncourse`, timeout, clock, async (response) => {
+      if (!response.ok) return false
+      const data: { asOfSeq?: unknown } = await response.json()
+      return typeof data.asOfSeq === 'number'
+    })
+  } catch {
+    return false
   }
 }
 
