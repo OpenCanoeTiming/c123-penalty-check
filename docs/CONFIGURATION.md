@@ -130,9 +130,10 @@ in `../c123-server`; it needs the private recordings), run `npm run dev` here an
 2. Check the address in Settings, Server tab (`host:port`, or `ws://`, not `http://`).
 3. Check the firewall allows port 27123.
 4. Type another address and press **Test Connection**: it shows Connected or Error for that server, while for
-   the address in use the badge only repeats the header. **Scan Network** searches only the subnet of the
-   page's web server (a page on localhost searches only this machine, a page opened by a host name nothing),
-   so type the address then. After **Save & Reconnect**, watch for LIVE in the header.
+   the address in use the badge only repeats the header.
+   **Scan Network** searches the subnet of the web server that serves the page (a page on localhost searches
+   only this machine, a page opened by a host name nothing). In those two cases type the address yourself.
+   After **Save & Reconnect**, watch for LIVE in the header.
 
 ### A correction does not go through
 
