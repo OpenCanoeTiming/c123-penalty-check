@@ -1,3 +1,4 @@
+import { Fragment, StrictMode } from 'react'
 import { afterEach, describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { Settings, type SettingsProps } from './Settings'
@@ -118,21 +119,29 @@ describe('Settings', () => {
 describe('Settings test connection probes the typed address', () => {
   const settings = { serverUrl: 'ws://127.0.0.1:27123/ws', serverHistory: [], theme: 'auto' as const, sortBy: 'startOrder' as const }
 
-  function renderWithClock(connectionState: SettingsProps['connectionState']) {
+  function renderWithClock(
+    connectionState: SettingsProps['connectionState'],
+    typed = '10.0.0.7',
+    withSettings: SettingsProps['settings'] = settings,
+    strict = false
+  ) {
     const clock = createFakeClock(0)
+    const Wrap = strict ? StrictMode : Fragment
     render(
+      <Wrap>
       <ClockProvider clock={clock}>
         <Settings
-          settings={settings}
+          settings={withSettings}
           onSettingsChange={vi.fn()}
           connectionState={connectionState}
           onTestConnection={vi.fn()}
           onClose={vi.fn()}
         />
       </ClockProvider>
+      </Wrap>
     )
     fireEvent.click(screen.getByRole('tab', { name: 'Server' }))
-    fireEvent.change(screen.getByLabelText('WebSocket URL'), { target: { value: '10.0.0.7' } })
+    fireEvent.change(screen.getByLabelText('WebSocket URL'), { target: { value: typed } })
     fireEvent.click(screen.getByRole('button', { name: 'Test Connection' }))
     return clock
   }
@@ -175,5 +184,49 @@ describe('Settings test connection probes the typed address', () => {
     expect(screen.getByText('Testing...')).toBeInTheDocument()
     await act(async () => clock.advance(3000))
     expect(await screen.findByText('Error')).toBeInTheDocument()
+  })
+
+  const answering = () =>
+    vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ service: 'c123-server', version: '2.0.0', port: 27123 }),
+    })
+
+  it('does not show a result for an address nobody tested after a recent server is picked', async () => {
+    vi.stubGlobal('fetch', answering())
+    renderWithClock('error', '10.0.0.7', { ...settings, serverHistory: ['ws://10.0.0.9:27123/ws'] })
+    expect(await screen.findByText('Connected')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'ws://10.0.0.9:27123/ws' }))
+    expect(screen.queryByText('Connected')).not.toBeInTheDocument()
+  })
+
+  it('does not show the answer of the first address for an address typed during the probe', async () => {
+    let answer: (v: unknown) => void = () => {}
+    vi.stubGlobal('fetch', vi.fn(() => new Promise((resolve) => { answer = resolve })))
+    renderWithClock('error')
+
+    fireEvent.change(screen.getByLabelText('WebSocket URL'), { target: { value: '10.0.0.8' } })
+    await act(async () => {
+      answer({ ok: true, json: async () => ({ service: 'c123-server', version: '2.0.0', port: 27123 }) })
+    })
+    expect(screen.queryByText('Connected')).not.toBeInTheDocument()
+  })
+
+  it('probes the port the saved address will connect to when a ws:// address has none', async () => {
+    const fetchMock = answering()
+    vi.stubGlobal('fetch', fetchMock)
+    renderWithClock('error', 'ws://10.0.0.7/ws')
+
+    expect(await screen.findByText('Connected')).toBeInTheDocument()
+    expect(fetchMock.mock.calls[0][0]).toBe('http://10.0.0.7/api/discover')
+  })
+
+  it('leaves the Testing state when the page runs under StrictMode, as the dev server does', async () => {
+    vi.stubGlobal('fetch', answering())
+    renderWithClock('error', '10.0.0.7', settings, true)
+
+    expect(await screen.findByText('Connected')).toBeInTheDocument()
+    expect(screen.queryByText('Testing...')).not.toBeInTheDocument()
   })
 })
