@@ -39,7 +39,9 @@ saved. Once an address is saved, `?server=` is ignored. **Scan Network** in Sett
 demand and fills the field; it does not save it.
 
 **Test Connection** asks the typed address (`/api/discover`, 3 s) and shows Connected or Error for that
-address, not for the current connection.
+address. The state of the current connection shows only while the field holds the address in use; any other
+address that has not been tested shows Disconnected. A server of the legacy line (version below 2) shows
+Error. After **Save & Reconnect** the badge shows the live state again.
 
 `localhost` means the tablet itself. Use it only in a browser on the laptop that runs c123-server.
 
@@ -62,15 +64,18 @@ with sectors gets its sector groups automatically, once.
 
 Settings, Display tab, **Edit Gate Groups**: **+ Add Group** (name, color, gates), **+ From Course Sectors**
 (adds the sector groups that are missing; your own groups stay). Edit and remove are on each group's row.
+Tapping a group's name there selects it (the grid then shows only its gates); tapping **All Gates** clears
+the selection.
 
 Tap a group in the bar above the gate numbers to show only its gates; tap it again to show all.
 
-Shift+Space and the menu entry "Verify section" check the selected group when it holds the gate; otherwise
-the first group that holds it. The section handle, at the end of a section, checks the section that ends at its
-gate (the selected group if it ends there). Overlapping groups make this easy to misjudge, so delete the
-overlapping sector groups you do not want before relying on a section. In the bar above the gates a gate
-belongs to the first group that holds it, so a group that overlaps a sector group may get no button of its
-own; edit or remove groups under **Edit Gate Groups**.
+"Verify section" marks only gates you can see, as that section. Shift+Space and the menu entry check the
+selected group when it holds the gate; with no group selected, the first group that holds it. The section
+handle works the same way: while a group is selected, the grid shows only that group's handle, at its last
+gate, and it checks exactly that group; with no group selected there is a handle at the end of every group,
+and it checks the group that ends there. In the bar above the gates a gate belongs to the first group that
+holds it, so a group that overlaps a sector group may get no button of its own; select it, or remove it,
+under **Edit Gate Groups**.
 
 Example, a 20-gate course with three people: "Start section" 1-7, "Middle section" 8-14, "Finish section"
 15-20. A group need not be a run of gates; "Reverse gates" 3, 7, 12, 15 is fine.
@@ -97,7 +102,7 @@ Canoe123 -> c123-server -> c123-penalty-check (person 1)
 ```
 
 - Server address: the same on every tablet.
-- Gate groups: a different section on each tablet; select it in the bar above the gates (a group that overlaps a sector group may have no button there; see Edit Gate Groups).
+- Gate groups: a different section on each tablet; select it in the bar above the gates or in Edit Gate Groups (a group that overlaps a sector group may have no button in the bar).
 - Checks are shared through the server: every tablet sees every check.
 
 ### Chief judge and controllers

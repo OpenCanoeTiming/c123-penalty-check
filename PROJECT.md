@@ -62,7 +62,7 @@ A browser cannot talk to Canoe123 directly (TCP :27333); c123-server reads the t
 
 - A controller who holds the paper protocol for a few gates works with a group of gates.
 - A course with sectors gets its sector groups automatically; groups can be added, changed and removed in the app.
-- Groups may overlap. A section is verified from the selected group when it holds the gate, otherwise from the first group that holds it; in the bar above the gates a gate belongs to the first group that holds it, so an overlapping group may get no button of its own.
+- Groups may overlap. A section is verified from the selected group when it holds the gate, otherwise from the first group that holds it; while a group is selected only its own section handle is drawn, and it checks exactly that group; in the bar above the gates a gate belongs to the first group that holds it, so an overlapping group may get no button of its own.
 
 ### Persistence
 

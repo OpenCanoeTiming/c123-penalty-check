@@ -80,8 +80,8 @@ npm run lint
 | `0`, `2`, `5` | Set penalty 0, 2 or 50 in the active cell (`5` is sent after 300 ms unless `0` follows) |
 | Delete / Backspace | Empty the gate (not judged, not 0) |
 | Space | Check or uncheck the gate |
-| Shift+Space | Check every gate of the section (the selected group if it holds the gate, else the first group that does) |
-| Section handle | At the end of a section: check the gates of the section that ends there (the selected group if it ends there) |
+| Shift+Space | Check every gate of the section (the selected group if it holds the gate, else the first group that does); only gates you can see are marked |
+| Section handle | While a group is selected, the only handle, at its last gate: checks exactly that group. With no group selected, a handle ends every group and checks that group |
 | Arrow keys, Tab, Shift+Tab | Move between cells |
 | Home / End | First / last gate in the row (with Ctrl: first / last row) |
 | Page Up / Page Down | Ten rows up / down |
