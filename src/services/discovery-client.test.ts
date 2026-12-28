@@ -128,11 +128,23 @@ describe('discovery-client', () => {
       expect(subnets[0]).toBe(expectedSubnet)
     })
 
-    it('includes common LAN subnets', () => {
-      const subnets = getSubnetsToScan()
-      expect(subnets).toContain('192.168.1')
-      expect(subnets).toContain('192.168.0')
-      expect(subnets).toContain('10.0.0')
+    // A connect that nobody answers stays open in the browser until the system gives up, and
+    // about 256 of them stop every other HTTP request of the browser, so one scan may leave
+    // only the page's own subnet behind.
+    it('scans only the subnet of the page, never guessed ones', () => {
+      expect(getSubnetsToScan()).toEqual(['127.0.0'])
+    })
+
+    it('scans the own /24 of a page opened by IP address', () => {
+      vi.stubGlobal('location', { hostname: '10.20.30.40' })
+      expect(getSubnetsToScan()).toEqual(['10.20.30'])
+      vi.unstubAllGlobals()
+    })
+
+    it('scans nothing when the page is opened by a host name', () => {
+      vi.stubGlobal('location', { hostname: 'timing.example.org' })
+      expect(getSubnetsToScan()).toEqual([])
+      vi.unstubAllGlobals()
     })
 
     it('has no duplicate entries', () => {
