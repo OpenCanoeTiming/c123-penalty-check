@@ -31,8 +31,9 @@ Where the address comes from, in order:
 1. **An address saved in Settings** is used as it is. Nothing else is tried.
 2. **`?server=<host>:<port>`** in the page address, for example `http://<web-server>/?server=192.168.1.100:27123`.
 3. **The last server found** on this tablet.
-4. **A search of the network**, up to 10 s, of the subnet of the web server that serves the app, when the
-   page was opened by an IP address. A page opened by a host name searches nothing, so give the address in
+4. **A search of the network**, up to 10 s, of the /24 subnet of the address the page was opened from, when
+   that is an IP address. A page opened by a host name searches nothing, and a page on localhost searches
+   only this machine. A server in another subnet is not found. In these cases give the address in
    Settings or `?server=`. What it finds is saved.
 
 Steps 2 to 4 run only while no address has been saved: the default `ws://localhost:27123/ws` counts as not
@@ -131,8 +132,9 @@ in `../c123-server`; it needs the private recordings), run `npm run dev` here an
 3. Check the firewall allows port 27123.
 4. Type another address and press **Test Connection**: it shows Connected or Error for that server, while for
    the address in use the badge only repeats the header.
-   **Scan Network** searches the subnet of the web server that serves the page (a page on localhost searches
-   only this machine, a page opened by a host name nothing). In those two cases type the address yourself.
+   **Scan Network** searches the /24 subnet of the address the page was opened from (a page on localhost
+   searches only this machine, a page opened by a host name nothing). For those two, and for a server in
+   another subnet, type the address yourself.
    After **Save & Reconnect**, watch for LIVE in the header.
 
 ### A correction does not go through
