@@ -38,7 +38,7 @@ The c123-server installer does not install this app. Each release carries a read
 3. Serve the unpacked folder with any static web server on the venue network. The app needs no server of its own and no build.
 4. Open the address of that web server on the tablet, with the address of c123-server added once: `http://<web-server>/?server=<laptop>:27123`, where `<laptop>` is the machine that runs c123-server. The app remembers it. Later changes: Settings (Ctrl+,), Server tab.
 
-Without `?server=`, the app searches the network for c123-server (up to 10 s) and keeps what it finds. `?server=` is read only while no address has been saved on that tablet.
+Without `?server=`, the app tries the last server it found, then searches (up to 10 s) only the /24 subnet of the address its page was opened from, and keeps what it finds. A page opened by a host name searches nothing; a page on localhost searches only the machine itself; a server in another subnet is not found. In those cases `?server=` is needed (on the tablet: the address in Settings). `?server=` is read only while no address has been saved on that tablet; once one is saved, correct it in Settings.
 
 ## Development
 
