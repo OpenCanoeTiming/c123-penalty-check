@@ -295,3 +295,55 @@ describe('write states from a played fixture', () => {
     expect(m.fetch).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('the reason a refused entry shows next to the cell', () => {
+  const runOpen = () => row({ writable: { writable: false, reason: 'run-open' } })
+  const notice = () => screen.queryByTestId('grid-notice')
+
+  it('shows the announced reason for 3 s and then takes it away, while the live region keeps it', () => {
+    renderGrid([runOpen()])
+    focusFirstCell()
+    press('2')
+    expect(notice()).toHaveTextContent('run still open')
+    // Seen only: the live region already speaks it, so it is not read twice
+    expect(notice()).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByRole('status')).toHaveTextContent('run still open')
+    act(() => gridClock.advance(2_999))
+    expect(notice()).not.toBeNull()
+    act(() => gridClock.advance(1))
+    expect(notice()).toBeNull()
+    expect(screen.getByRole('status')).toHaveTextContent('run still open')
+  })
+
+  it('gives a repeated reason its own 3 s', () => {
+    renderGrid([runOpen()])
+    focusFirstCell()
+    press('2')
+    act(() => gridClock.advance(2_000))
+    press('2')
+    act(() => gridClock.advance(2_000))
+    expect(notice()).not.toBeNull()
+    act(() => gridClock.advance(1_000))
+    expect(notice()).toBeNull()
+  })
+
+  it('shows the reason for an empty gate too', () => {
+    renderGrid([row({ gates: [null, 0, 0, 0], writable: { writable: true } })])
+    focusFirstCell()
+    press(' ')
+    expect(notice()).toHaveTextContent('Gate 11 is empty - nothing to verify.')
+  })
+
+  it('does not catch taps, so an entry into another cell goes through while it shows', () => {
+    const onPenaltySubmit = renderGrid([
+      runOpen(),
+      row({ key: 'r2', bib: '8', writable: { writable: true } }),
+    ])
+    focusFirstCell()
+    press('2')
+    expect(notice()!.className).toMatch(/notice/)
+    select(screen.getAllByRole('gridcell')[4])
+    press('2')
+    expect(onPenaltySubmit).toHaveBeenCalledWith('r2', 11, 2)
+  })
+})
