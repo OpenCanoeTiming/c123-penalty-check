@@ -388,8 +388,18 @@ export function TabletShell({
         }
         switch (content.reason) {
           case 'connecting':
-          case 'loading-course':
             return <EmptyState variant="loading" />
+          case 'loading-course':
+            // While the link is down the course cannot arrive: the connecting text is the true one then
+            return view.connection === 'connected' ? (
+              <EmptyState
+                variant="loading"
+                title="Waiting for the course"
+                message="Connected. The gates of this race have not arrived from the timing system yet."
+              />
+            ) : (
+              <EmptyState variant="loading" />
+            )
           case 'disconnected':
             return (
               <EmptyState
