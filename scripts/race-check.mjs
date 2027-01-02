@@ -1,15 +1,16 @@
 // The tablet's real-race check (tier 4, local; not part of CI: the recordings are not public).
 //
 //   node scripts/race-check.mjs --server <http address of the on-site process> --control <http address of the player>
-//     [--port 4173] [--headed] [--live]
+//     [--port 4173] [--speed 20] [--headed] [--live]
 //
 // With --live the tablet is opened while the replay runs, as soon as it is built (the log gives the recording position), and is
 // never reloaded: part 1 then also compares what that tablet built from its hydration and `/ws` with REST at the end. Start the
 // script right after the dev environment; it stops if the replay has ended before the tablet opens. Without it the tablet is
 // opened after the replay, and part 1 compares a fresh hydration with REST.
 //
-// Prerequisite: a dev environment of c123-server that replays a slalom recording with a two-run race at SPEED:
+// Prerequisite: a dev environment of c123-server that replays a slalom recording with a two-run race at the speed given with --speed (default 20):
 //   node scripts/dev-env.mjs --recording <id> --speed 20        (stop it with --down)
+// The script refuses a player that runs at another speed, so that the replay and the check agree.
 // The addresses are in its .dev-env/state.json (`server.port`, `player.controlPort`).
 //
 // The script starts no child process and does not start or stop the dev environment: it builds the tablet with Vite's build()
@@ -29,19 +30,19 @@ import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
 import { build, preview } from 'vite'
 
-/** The speed the recording is replayed at; the script refuses another, so that two runs are comparable. */
-const SPEED = 20
+/** The speed the recording is replayed at (--speed, default 20); the script refuses a player that runs at another. */
+let SPEED = 20
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const SETTINGS_KEY = 'c123-penalty-check-settings'
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 function parseArgs(argv) {
-  const o = { port: 4173, headed: false, live: false }
+  const o = { port: 4173, speed: 20, headed: false, live: false }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--headed') o.headed = true
     else if (a === '--live') o.live = true
-    else if (a === '--server' || a === '--control' || a === '--port') {
+    else if (a === '--server' || a === '--control' || a === '--port' || a === '--speed') {
       if (i + 1 >= argv.length) throw new Error(`${a} needs a value`)
       o[a.slice(2)] = argv[++i]
     } else throw new Error(`unknown argument ${a}`)
@@ -50,6 +51,8 @@ function parseArgs(argv) {
   o.server = o.server.replace(/\/+$/, '')
   o.control = o.control.replace(/\/+$/, '')
   o.port = Number(o.port)
+  o.speed = Number(o.speed)
+  if (!(o.speed > 0)) throw new Error('--speed needs a positive number')
   return o
 }
 
@@ -396,6 +399,7 @@ async function main() {
   const o = parseArgs(process.argv.slice(2))
   SERVER = o.server
   CONTROL = o.control
+  SPEED = o.speed
   log(`race-check: server ${SERVER}, player ${CONTROL}, speed ${SPEED}`)
   const status = await player()
   log(`recording position ${status.position}/${status.duration} ms, state ${status.state}`)

@@ -150,11 +150,11 @@ npx playwright install chromium           # once
 Run it, with a recording that holds a two-run race (for example `2026-09-19-2026-nkz-19so`). The dev environment fetches the recording itself and needs `c123-protocol-docs` checked out beside `c123-server` (or `--protocol-docs <dir>` / `C123_PROTOCOL_DOCS`):
 
 ```bash
-# in ../c123-server (git pull first); the script is defined at speed 20 and refuses another
+# in ../c123-server (git pull first); the script defaults to speed 20, takes another with `--speed <n>` and refuses a player that runs at a different one
 node scripts/dev-env.mjs --recording 2026-09-19-2026-nkz-19so --speed 20 --state-dir <new empty dir>
 # the ports are in <same dir>/state.json: server.port and player.controlPort
 # the replay takes about 27 minutes; the script waits for its end and for the state to stop changing
-npm run check:race -- --server http://127.0.0.1:<server.port> --control http://127.0.0.1:<player.controlPort>
+npm run check:race -- --server http://127.0.0.1:<server.port> --control http://127.0.0.1:<player.controlPort> [--speed <n>]
 node scripts/dev-env.mjs --down --state-dir <same dir>
 ```
 
