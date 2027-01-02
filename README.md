@@ -69,7 +69,7 @@ npm run lint
 
 **Races.** The race list shows the event's races; "Only running" narrows it. A Kayak Cross race is not listed. A team boat is shown but read-only: correct it in Canoe123.
 
-**Penalties.** A value is sent to the timing data as soon as it is typed; there is no confirm step and Escape does not take it back. A wrong entry is undone by entering the right value or Delete. `0` is a clean gate, Delete empties the gate (not judged), which is not `0`. Only a finished, closed run takes a correction. Pending, refused and unanswered corrections are listed under the indicator in the footer (Corrections: Send again, Dismiss, Withdraw). For a row that takes no correction (run still open, not finished, team boat), long-press a cell to read why.
+**Penalties.** A value is sent to the timing data as soon as it is typed; there is no confirm step and Escape does not take it back. A wrong entry is undone by entering the right value or Delete. `0` is a clean gate, Delete empties the gate (not judged), which is not `0`. Only a finished, closed run takes a correction. Pending, refused and unanswered corrections are listed under the indicator in the footer (Corrections: Send again, Dismiss, Withdraw). For a row that takes no correction (run still open, not finished, team boat), a double tap or a penalty key shows the reason for 3 s under the cell; a long press shows it in the menu.
 
 **Checking.** A checked gate is shared through the server, so every tablet sees it. A correction you send also marks its gate as checked, and a Delete removes the check.
 

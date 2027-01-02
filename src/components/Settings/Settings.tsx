@@ -385,8 +385,9 @@ export function Settings({
               <p className="form-hint">
                 Enter host:port (e.g. 192.168.1.50) or a full ws:// URL.
                 Behind a TLS reverse proxy use <code>wss://</code> — REST calls
-                then follow over HTTPS.
-                Use <code>?server=host:port</code> URL param for quick override.
+                then follow over HTTPS. On a tablet with no saved address{' '}
+                <code>?server=host:port</code> in the page address works too; a
+                saved address always wins.
               </p>
             </div>
 

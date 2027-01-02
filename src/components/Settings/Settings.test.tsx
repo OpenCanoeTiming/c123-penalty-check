@@ -109,6 +109,13 @@ describe('Settings', () => {
     expect(screen.getByText('Enter a valid host:port or ws:// URL')).toBeInTheDocument()
   })
 
+  it('says the address in the page only works while no address is saved', () => {
+    renderSettings()
+    fireEvent.click(screen.getByRole('tab', { name: 'Server' }))
+    expect(screen.getByText(/On a tablet with no saved address/)).toBeInTheDocument()
+    expect(screen.queryByText(/quick override/)).toBeNull()
+  })
+
   it('has no Client ID field: the new API has no client channel for the tablet', () => {
     renderSettings()
     fireEvent.click(screen.getByRole('tab', { name: 'Server' }))

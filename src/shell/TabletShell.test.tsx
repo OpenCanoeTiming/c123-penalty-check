@@ -129,6 +129,17 @@ describe('TabletShell empty states', () => {
     renderShell(none('loading-course'))
     expect(screen.getByTestId('empty-state')).toHaveAttribute('data-variant', 'loading')
   })
+
+  it('says the course is awaited when the link is up and only the course is missing', () => {
+    renderShell(none('loading-course'))
+    expect(screen.getByText('Waiting for the course')).toBeInTheDocument()
+  })
+
+  it('goes back to the connecting text when the link drops while the course is missing', () => {
+    renderShell(none('loading-course', { connection: 'connecting' }))
+    expect(screen.queryByText('Waiting for the course')).toBeNull()
+    expect(screen.getByTestId('empty-state')).toHaveAttribute('data-variant', 'loading')
+  })
 })
 
 describe('TabletShell grid', () => {

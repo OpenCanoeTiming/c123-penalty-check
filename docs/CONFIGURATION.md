@@ -139,7 +139,7 @@ in `../c123-server`; it needs the private recordings), run `npm run dev` here an
 
 ### A correction does not go through
 
-A row that takes no correction (run still open, team boat) sends nothing; long-press a cell to read why.
+A row that takes no correction (run still open, team boat) sends nothing; a double tap or a penalty key shows why for 3 s under the cell, and a long press shows it in the menu.
 A correction the server refused, or that got no answer, is listed under the indicator in the footer
 (Corrections) with its reason. After "no answer", check the value in the grid before sending again.
 

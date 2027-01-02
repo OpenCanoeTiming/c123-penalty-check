@@ -81,6 +81,22 @@ const LONG_PRESS_DURATION = 500
 // Same window as the second digit of 50 in useKeyboardInput
 const FIVE_WINDOW = 300
 const ZERO_WIDTH_SPACE = String.fromCharCode(8203)
+// How long an announcement stays readable next to the cell (ms)
+const NOTICE_DURATION = 3000
+
+/** What was last announced, and which announcement it was: two in a row can carry the same text. */
+type Announcement = { text: string; count: number }
+
+/**
+ * The next announcement. An invisible, inaudible zero-width space is toggled at its end: a screen
+ * reader re-announces a repeated message only when the text actually changes.
+ */
+function announced(prev: Announcement, message: string): Announcement {
+  return {
+    text: prev.text.endsWith(ZERO_WIDTH_SPACE) ? message : message + ZERO_WIDTH_SPACE,
+    count: prev.count + 1,
+  }
+}
 
 export function ResultsGrid({
   rows: sortedRows,
@@ -112,9 +128,40 @@ export function ResultsGrid({
   // Announcement for keyboard actions that intentionally do nothing (e.g.
   // Space on an empty gate) - screen-reader-only, so silence doesn't read as
   // a dropped keystroke
-  const [announcement, setAnnouncement] = useState('')
+  const [announcement, setAnnouncement] = useState<Announcement>({ text: '', count: 0 })
 
   const clock = useClock()
+  // Every announcement is also shown for a moment next to the focused cell, each for its own full time
+  const [expiredNotice, setExpiredNotice] = useState(0)
+  useEffect(() => {
+    if (announcement.count === 0) return
+    const timer = clock.setTimeout(() => setExpiredNotice(announcement.count), NOTICE_DURATION)
+    return () => clock.clearTimeout(timer)
+  }, [announcement.count, clock])
+  const showNotice = announcement.count !== expiredNotice
+  // Under the cell focused when it was announced, above it near the lower edge, inside the right edge.
+  // It goes with that cell when the grid scrolls and hides while the cell is out of view.
+  const noticeRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = noticeRef.current
+    const content = contentRef.current
+    const cell = content?.querySelector(`.${styles.penaltyCellFocused}`)
+    if (!showNotice || !el || !content || !cell) return
+    const place = () => {
+      const at = cell.getBoundingClientRect()
+      const size = el.getBoundingClientRect()
+      const edge = content.getBoundingClientRect()
+      const below = at.bottom + 6 + size.height < edge.bottom
+      el.style.top = `${below ? at.bottom + 6 : at.top - 6 - size.height}px`
+      el.style.left = `${Math.max(edge.left + 8, Math.min(at.left, edge.right - size.width - 8))}px`
+      const inView =
+        at.top >= edge.top - 1 && at.bottom <= edge.bottom + 1 && at.right > edge.left && at.left < edge.right
+      el.style.visibility = inView ? 'visible' : 'hidden'
+    }
+    place()
+    content.addEventListener('scroll', place)
+    return () => content.removeEventListener('scroll', place)
+  }, [showNotice, announcement.count])
   // Long press timer ref
   const longPressTimer = useRef<TimerHandle | null>(null)
   const longPressTriggered = useRef(false)
@@ -222,7 +269,9 @@ export function ResultsGrid({
     const at = sortedRows.findIndex((r) => r.key === focusKey)
     if (at < 0) {
       setFocusKey(null)
-      setAnnouncement('The focused row is no longer in the list - select a cell.')
+      setAnnouncement((prev) =>
+        announced(prev, 'The focused row is no longer in the list - select a cell.')
+      )
     } else if (at !== position.row) {
       setPosition({ row: at, column: position.column })
     }
@@ -244,11 +293,9 @@ export function ResultsGrid({
   const focusRow = focusKey === null ? -1 : position.row
   const focusColumn = focusKey === null ? -1 : position.column
 
-  // Announce a refused action; the invisible marker makes a repeat identical message change the text
+  // Announce a refused action
   const announce = useCallback((message: string) => {
-    setAnnouncement((prev) =>
-      prev.endsWith(ZERO_WIDTH_SPACE) ? message : message + ZERO_WIDTH_SPACE
-    )
+    setAnnouncement((prev) => announced(prev, message))
   }, [])
 
   // Submit penalty for a specific cell. A row the server would not take a write for gets none: the
@@ -315,17 +362,8 @@ export function ResultsGrid({
 
       if (row.gates[gateIndex] == null) {
         // An empty gate has nothing to verify against the paper protocol -
-        // report why instead of silently eating the keystroke. Toggle a
-        // trailing zero-width space (invisible, inaudible) so back-to-back
-        // presses on the same empty gate still change the announced text -
-        // React (and so the aria-live region) treats an unchanged string as
-        // a no-op, and a screen reader only re-announces on an actual change.
-        setAnnouncement((prev) => {
-          const message = `Gate ${gate} is empty - nothing to verify.`
-          return prev.endsWith(ZERO_WIDTH_SPACE)
-            ? message
-            : message + ZERO_WIDTH_SPACE
-        })
+        // report why instead of silently eating the keystroke.
+        announce(`Gate ${gate} is empty - nothing to verify.`)
         return true
       }
 
@@ -341,6 +379,7 @@ export function ResultsGrid({
       numberAt,
       onVerifySection,
       onToggleCheck,
+      announce,
     ]
   )
 
@@ -642,11 +681,18 @@ export function ResultsGrid({
       {/* Screen-reader-only feedback for keyboard actions that intentionally
           do nothing, e.g. Space on an empty gate */}
       <div role="status" aria-live="polite" className="sr-only">
-        {announcement}
+        {announcement.text}
       </div>
 
       {/* GATE GROUPS - Row 1 (always render for consistent grid) */}
-      <div className={styles.groupsCorner} />
+      <div className={styles.groupsCorner}>
+        {/* Seen only: the live region above already speaks it */}
+        {showNotice && (
+          <div ref={noticeRef} key={announcement.count} className={styles.notice} aria-hidden="true" data-testid="grid-notice">
+            {announcement.text}
+          </div>
+        )}
+      </div>
       <div className={styles.groupsHeader} ref={groupsHeaderRef}>
         {customGroups.length > 0 &&
           visibleGateIndices.map((gateIndex) => {
